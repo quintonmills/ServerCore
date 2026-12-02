@@ -469,14 +469,29 @@ function validateTakeaways(value, input) {
   }
 
   const allowedNumbers = numericFacts(input);
+  const normalizedTakeaways = {};
   for (const field of takeawayFields) {
-    const takeaway = value[field];
-    if (takeaway !== null && (typeof takeaway !== 'string' || !takeaway.trim())) {
+    let takeaway = value[field];
+    if (
+      typeof takeaway === 'string' &&
+      (!takeaway.trim() || /^null$/i.test(takeaway.trim()))
+    ) {
+      takeaway = null;
+    }
+    if (takeaway !== null && typeof takeaway !== 'string') {
       throw new Error(`The takeaway model returned an invalid ${field} value.`);
     }
-    if (takeaway === null) continue;
-    if (/%/.test(takeaway)) {
-      throw new Error(`The ${field} takeaway contains an unsupported percentage.`);
+    if (takeaway === null) {
+      normalizedTakeaways[field] = null;
+      continue;
+    }
+    if (
+      /%|\b(?:fg|field[-\s]?goal|shooting|percent(?:age)?|efficien(?:cy|t|tly)|effectiv(?:e|ely|eness)|makes?|attempts?|miss(?:es|ed|ing)?)\b/i
+        .test(takeaway)
+    ) {
+      throw new Error(
+        `The ${field} takeaway contains an unsupported shooting or efficiency claim.`,
+      );
     }
     const numbers = takeaway.match(/-?\d+(?:\.\d+)?/g) || [];
     for (const number of numbers) {
@@ -484,8 +499,9 @@ function validateTakeaways(value, input) {
         throw new Error(`The ${field} takeaway contains a number not present in the input.`);
       }
     }
+    normalizedTakeaways[field] = takeaway;
   }
-  return Object.fromEntries(takeawayFields.map((field) => [field, value[field]]));
+  return normalizedTakeaways;
 }
 
 function responseSchema() {
@@ -529,10 +545,10 @@ export async function generateClutchTakeaways(input, {
         {
           role: 'system',
           content: [
-            'Write up to three concise, evidence-based takeaways for NIL agent outreach or negotiation based strictly on the supplied JSON.',
-            'Use clutchProduction for late-game, overtime, close-margin, or late-window performance; efficiencyAndDecisionMaking for points, turnovers, assists, steals, and supported timing/game-context patterns; leverageAngle for verified NIL positioning or scouting evaluation grounded in the supplied data.',
-            'Field goal percentage, shooting percentages, shot attempts, and made/missed field goals are not tracked in this dataset—never mention FG%, percentages, makes, attempts, or misses.',
-            'Rely directly on the supplied counts, periods, clock values, score margins, timestamps, and event actions. Do not infer opponents, game outcomes, causes, rankings, or unrecorded metrics. Return null for any takeaway field that cannot be directly supported by the supplied JSON.',
+            'Write three concise NIL agent outreach or scouting takeaways based strictly on verified event actions, summary counts, and game context in the supplied JSON.',
+            'Use clutchProduction for supported production in late-game, overtime, close-margin, or late-window events. For the required efficiencyAndDecisionMaking field, describe only directly tracked points, turnovers, assists, steals, other supplied play actions, and period/clock/margin context; do not claim efficiency, effectiveness, or decision quality. Use leverageAngle only for a restrained positioning angle that follows directly from those verified facts.',
+            'Never mention FG or field-goal percentage, any percentage, shooting, efficiency, effectiveness, makes, attempts, or misses. These are not supported by the tracked event data.',
+            'Rely directly on supplied counts, periods, clock values, score margins, timestamps, and event actions. Do not infer opponents, game outcomes, causes, rankings, momentum, or unrecorded metrics. Return JSON null for any takeaway that cannot be directly supported; never return the word "null" as a string.',
             'Do not add a heading, introduction, or fields beyond the required JSON schema.',
           ].join(' '),
         },
@@ -568,6 +584,17 @@ function gameDate(game) {
   return Number.isNaN(parsed.getTime()) ? 'Date not provided' : parsed.toISOString().slice(0, 10);
 }
 
+function formatTakeaway(value, fallback) {
+  if (
+    typeof value !== 'string' ||
+    !value.trim() ||
+    /^null$/i.test(value.trim())
+  ) {
+    return fallback;
+  }
+  return value.trim();
+}
+
 export function buildAgentOutreachDraft({ player, game, takeaways }) {
   if (!player?.name) throw new Error('A player name is required to build the outreach draft.');
   const location = game?.location || 'game';
@@ -577,9 +604,18 @@ export function buildAgentOutreachDraft({ player, game, takeaways }) {
     '',
     `I wanted to share ${player.name}'s verified showing at ${location} on ${date}.`,
     '',
-    `Clutch production: ${takeaways?.clutchProduction || 'Not available from the supplied game data.'}`,
-    `Efficiency & decision-making: ${takeaways?.efficiencyAndDecisionMaking || 'Not available from the supplied game data.'}`,
-    `NIL/scouting angle: ${takeaways?.leverageAngle || 'Not available from the supplied game data.'}`,
+    `Clutch production: ${formatTakeaway(
+      takeaways?.clutchProduction,
+      'No clutch-window events logged.',
+    )}`,
+    `Verified actions & context: ${formatTakeaway(
+      takeaways?.efficiencyAndDecisionMaking,
+      'Not enough verified data for this angle.',
+    )}`,
+    `NIL/scouting angle: ${formatTakeaway(
+      takeaways?.leverageAngle,
+      'Not enough verified data for this angle.',
+    )}`,
     '',
     "Would you be open to discussing how this performance could support the player's NIL positioning?",
   ];

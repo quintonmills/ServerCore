@@ -20,9 +20,6 @@ test('slices one player using close margin, late clock, and overtime state', () 
   assert.deepEqual(result.clutchSlice, {
     eventCount: 3,
     points: 6,
-    fgm: 2,
-    fga: 2,
-    fgPct: 100,
     turnovers: 0,
     assists: 0,
     steals: 0,
@@ -63,7 +60,7 @@ test('uses the final 15 percent of timestamps when game-state fields are absent'
   });
 });
 
-test('handles one event and zero field-goal attempts without inventing a percentage', () => {
+test('handles one event without adding untracked shooting metrics', () => {
   const result = buildClutchTakeawaysInput({
     events: [
       null,
@@ -73,8 +70,8 @@ test('handles one event and zero field-goal attempts without inventing a percent
 
   assert.equal(result.clutchSlice.eventCount, 1);
   assert.equal(result.clutchSlice.points, 1);
-  assert.equal(result.clutchSlice.fga, 0);
-  assert.equal(result.clutchSlice.fgPct, null);
+  assert.equal(Object.hasOwn(result.clutchSlice, 'fga'), false);
+  assert.equal(Object.hasOwn(result.clutchSlice, 'fgPct'), false);
   assert.equal(result.processedEvents[0].inferredSecondsRemainingInPeriod, null);
   assert.equal(result.processedEvents[0].scoreMargin, undefined);
   assert.deepEqual(result.processedEvents[0].clutchReasons, ['LATE_WINDOW_FALLBACK']);
@@ -100,20 +97,27 @@ test('recognizes numeric overtime periods supplied as strings', () => {
   assert.equal(result.nonClutchSlice.assists, 1);
 });
 
-test('counts missed field goals in attempts, excludes free throws, and rounds efficiency', () => {
+test('summarizes only tracked event action counts, not shooting efficiency', () => {
   const result = buildClutchTakeawaysInput({
     events: [
-      { playerId: 'p', timestamp: '2026-01-01T10:00:00Z', scoreMargin: 0, action: '3PT_MADE' },
-      { playerId: 'p', timestamp: '2026-01-01T10:00:01Z', scoreMargin: 0, action: '2PT_MISSED' },
-      { playerId: 'p', timestamp: '2026-01-01T10:00:02Z', scoreMargin: 0, action: '3PT_MISSED' },
-      { playerId: 'p', timestamp: '2026-01-01T10:00:03Z', scoreMargin: 0, action: 'FT_MADE' },
+      { playerId: 'p', scoreMargin: 0, action: 'PTS_3' },
+      { playerId: 'p', scoreMargin: 0, action: 'PTS_2' },
+      { playerId: 'p', scoreMargin: 0, action: 'TO' },
+      { playerId: 'p', scoreMargin: 0, action: 'AST' },
+      { playerId: 'p', scoreMargin: 0, action: 'STL' },
     ],
   }, 'p');
 
-  assert.equal(result.clutchSlice.points, 4);
-  assert.equal(result.clutchSlice.fgm, 1);
-  assert.equal(result.clutchSlice.fga, 3);
-  assert.equal(result.clutchSlice.fgPct, 33.3);
+  assert.deepEqual(result.clutchSlice, {
+    eventCount: 5,
+    points: 5,
+    turnovers: 1,
+    assists: 1,
+    steals: 1,
+  });
+  assert.equal(Object.hasOwn(result.clutchSlice, 'fgm'), false);
+  assert.equal(Object.hasOwn(result.clutchSlice, 'fga'), false);
+  assert.equal(Object.hasOwn(result.clutchSlice, 'fgPct'), false);
 });
 
 test('interprets ScoreKings stat actions and elapsed game clock fields', () => {
@@ -140,12 +144,10 @@ test('interprets ScoreKings stat actions and elapsed game clock fields', () => {
   }, 'p');
 
   assert.equal(result.clutchSlice.points, 5);
-  assert.equal(result.clutchSlice.fgm, 2);
-  assert.equal(result.clutchSlice.fga, 2);
-  assert.equal(result.clutchSlice.fgPct, 100);
   assert.equal(result.clutchSlice.assists, 1);
   assert.equal(result.clutchSlice.steals, 1);
   assert.equal(result.clutchSlice.turnovers, 1);
+  assert.equal(Object.hasOwn(result.clutchSlice, 'fgPct'), false);
   assert.equal(
     result.orderedClutchEvents.find(({ action }) => action === 'PTS_2')
       .inferredSecondsRemainingInPeriod,
@@ -249,8 +251,8 @@ test('generates exactly three grounded takeaways and rejects invented numeric cl
           message: {
             content: JSON.stringify({
               clutchProduction: '3 points across 2 clutch events.',
-              efficiencyAndDecisionMaking: '50% shooting efficiency.',
-              leverageAngle: 'A verified 3PT_MADE supports a focused NIL discussion.',
+              efficiencyAndDecisionMaking: 'Tracked actions include PTS_3 and STEAL.',
+              leverageAngle: 'null',
             }),
           },
         }],
@@ -269,6 +271,9 @@ test('generates exactly three grounded takeaways and rejects invented numeric cl
   ]);
   assert.equal(requestBody.temperature, 0);
   assert.equal(requestBody.response_format.json_schema.strict, true);
+  assert.equal(takeaways.leverageAngle, null);
+  assert.match(requestBody.messages[0].content, /Never mention FG or field-goal percentage/);
+  assert.match(requestBody.messages[0].content, /do not claim efficiency, effectiveness, or decision quality/);
 
   await assert.rejects(
     generateClutchTakeaways(input, {
@@ -290,6 +295,29 @@ test('generates exactly three grounded takeaways and rejects invented numeric cl
     }),
     /number not present in the input/,
   );
+
+  for (const unsupportedClaim of ['50% shooting efficiency.', 'An efficient late-game showing.']) {
+    await assert.rejects(
+      generateClutchTakeaways(input, {
+        apiKey: 'test-key',
+        fetchImplementation: async () => ({
+          ok: true,
+          json: async () => ({
+            choices: [{
+              message: {
+                content: JSON.stringify({
+                  clutchProduction: null,
+                  efficiencyAndDecisionMaking: unsupportedClaim,
+                  leverageAngle: null,
+                }),
+              },
+            }],
+          }),
+        }),
+      }),
+      /unsupported shooting or efficiency claim/,
+    );
+  }
 });
 
 test('builds a preview draft with game details and never sends it', () => {
@@ -300,15 +328,18 @@ test('builds a preview draft with game details and never sends it', () => {
       timestamps: { startedAt: '2026-01-02T03:04:05Z' },
     },
     takeaways: {
-      clutchProduction: 'Scored 3 points late.',
-      efficiencyAndDecisionMaking: 'Made 1 of 2 field goals.',
-      leverageAngle: 'Supports a focused scouting discussion.',
+      clutchProduction: null,
+      efficiencyAndDecisionMaking: '  ',
+      leverageAngle: 'null',
     },
   });
 
   assert.match(draft.subject, /Jordan Example/);
   assert.match(draft.textBody, /North Arena on 2026-01-02/);
-  assert.match(draft.textBody, /Clutch production: Scored 3 points late/);
+  assert.match(draft.textBody, /Clutch production: No clutch-window events logged/);
+  assert.match(draft.textBody, /Verified actions & context: Not enough verified data for this angle/);
+  assert.match(draft.textBody, /NIL\/scouting angle: Not enough verified data for this angle/);
+  assert.doesNotMatch(draft.textBody, /\bnull\b/i);
   assert.deepEqual(draft.metadata, {
     mode: 'preview',
     status: 'draft',
