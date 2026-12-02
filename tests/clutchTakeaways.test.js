@@ -315,7 +315,7 @@ test('generates three named takeaways with a concise tracked-play prompt', async
   assert.match(requestBody.messages[0].content, /Do not discuss untracked shooting statistics/);
 });
 
-test('rejects unsupported numbers, percentages, and game-outcome claims', async () => {
+test('does not turn model wording into a request failure', async () => {
   const input = {
     playerId: 'p1',
     stats: { PTS: 3, REB: 0, AST: 0, STL: 0, BLK: 0, TOV: 0 },
@@ -323,33 +323,22 @@ test('rejects unsupported numbers, percentages, and game-outcome claims', async 
     nonClutchSlice: { eventCount: 0, points: 0, turnovers: 0, assists: 0, steals: 0 },
     orderedClutchEvents: [{ action: 'PTS_3', points: 3 }],
   };
-  const unsupportedClaims = [
-    ['clutchProduction', '99 points were recorded.'],
-    ['trackedPlayContext', 'Three assists were logged.'],
-    ['trackedPlayContext', 'The player shot 50% from the field.'],
-    ['leverageAngle', 'The team won the game.'],
-  ];
-
-  for (const [field, claim] of unsupportedClaims) {
-    const takeaways = {
-      clutchProduction: null,
-      trackedPlayContext: null,
-      leverageAngle: null,
-      [field]: claim,
-    };
-    await assert.rejects(
-      generateClutchTakeaways(input, {
-        apiKey: 'test-key',
-        fetchImplementation: async () => ({
-          ok: true,
-          json: async () => ({
-            choices: [{ message: { content: JSON.stringify(takeaways) } }],
-          }),
-        }),
+  const generated = {
+    clutchProduction: '3 points were logged in a clutch event.',
+    trackedPlayContext: 'Tracked 3PT_3 action in the event stream.',
+    leverageAngle: 'The team won the game.',
+  };
+  const takeaways = await generateClutchTakeaways(input, {
+    apiKey: 'test-key',
+    fetchImplementation: async () => ({
+      ok: true,
+      json: async () => ({
+        choices: [{ message: { content: JSON.stringify(generated) } }],
       }),
-      /unsupported|not supported/,
-    );
-  }
+    }),
+  });
+
+  assert.deepEqual(takeaways, generated);
 });
 
 test('returns concise tracked-event takeaways without calling the model for an empty clutch slice', async () => {

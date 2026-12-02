@@ -26,37 +26,6 @@ const takeawayEventFields = new Set([
   'periodStartedAt',
   'periodStartTimestamp',
 ]);
-const numberWordValues = new Map([
-  ['zero', 0],
-  ['one', 1],
-  ['two', 2],
-  ['three', 3],
-  ['four', 4],
-  ['five', 5],
-  ['six', 6],
-  ['seven', 7],
-  ['eight', 8],
-  ['nine', 9],
-  ['ten', 10],
-  ['eleven', 11],
-  ['twelve', 12],
-  ['thirteen', 13],
-  ['fourteen', 14],
-  ['fifteen', 15],
-  ['sixteen', 16],
-  ['seventeen', 17],
-  ['eighteen', 18],
-  ['nineteen', 19],
-  ['twenty', 20],
-  ['thirty', 30],
-  ['forty', 40],
-  ['fifty', 50],
-  ['sixty', 60],
-  ['seventy', 70],
-  ['eighty', 80],
-  ['ninety', 90],
-]);
-
 function eventList(payload) {
   const events =
     payload.events ??
@@ -494,112 +463,7 @@ export function buildClutchTakeawaysInput(payload, targetPlayerId, options = {})
   };
 }
 
-function supportedNumbers(input) {
-  const numbers = new Set();
-  const visit = (value, key = '') => {
-    if (typeof value === 'number' && Number.isFinite(value)) {
-      numbers.add(String(value));
-      return;
-    }
-    if (typeof value === 'string') {
-      if (key === 'action' || key === 'period') {
-        for (const match of value.matchAll(/\d+(?:\.\d+)?/g)) numbers.add(match[0]);
-      }
-      return;
-    }
-    if (Array.isArray(value)) {
-      value.forEach((item) => visit(item));
-      return;
-    }
-    if (!value || typeof value !== 'object') return;
-    for (const [field, item] of Object.entries(value)) {
-      if ([
-        'timestamp',
-        'timestamps',
-        'startedAt',
-        'completedAt',
-        'gameStartedAt',
-        'gameCompletedAt',
-        'periodStartedAt',
-        'periodStartTimestamp',
-        'playerId',
-        'targetPlayerId',
-        'id',
-      ].includes(field)) continue;
-      visit(item, field);
-    }
-  };
-  visit(input.player?.stats || input.player);
-  visit(input.stats);
-  visit(input.clutchSlice);
-  visit(input.nonClutchSlice);
-  visit(input.processedEvents);
-  visit(input.orderedClutchEvents);
-  return numbers;
-}
-
-function validateTakeawayGrounding(takeaways, input) {
-  const text = Object.values(takeaways).filter((value) => typeof value === 'string').join(' ');
-  if (/%|\bpercent(?:age)?\b|\bper cent\b/i.test(text)) {
-    throw new Error('The takeaway model returned an unsupported percentage claim.');
-  }
-  if (/\b(?:score|margin|win|wins|winning|winner|winners|won|lose|loses|losing|lost|loss|losses|victory|victories|defeat|defeated|beat|beats|tie|ties|tied|draw|final score|game result)\b/i.test(text)) {
-    throw new Error('The takeaway model returned an unsupported game-outcome claim.');
-  }
-
-  const allowedNumbers = supportedNumbers(input);
-  const unsupportedNumber = text.match(/(?<![A-Za-z])\d+(?:\.\d+)?/g)
-    ?.find((number) => !allowedNumbers.has(String(Number(number))));
-  if (unsupportedNumber) {
-    throw new Error('The takeaway model returned a numerical claim not supported by the supplied stats or events.');
-  }
-  const unsupportedNumberWord = text.match(/\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b/gi)
-    ?.find((word) => !allowedNumbers.has(String(numberWordValues.get(word.toLowerCase()))));
-  if (unsupportedNumberWord) {
-    throw new Error('The takeaway model returned a numerical claim not supported by the supplied stats or events.');
-  }
-  const statValues = input.stats || input.player?.stats || input.player || {};
-  const supportedMetrics = {
-    points: [statValues.PTS, statValues.pts, input.clutchSlice?.points, input.nonClutchSlice?.points],
-    rebounds: [statValues.REB, statValues.reb],
-    assists: [statValues.AST, statValues.ast, input.clutchSlice?.assists, input.nonClutchSlice?.assists],
-    steals: [statValues.STL, statValues.stl, input.clutchSlice?.steals, input.nonClutchSlice?.steals],
-    blocks: [statValues.BLK, statValues.blk],
-    turnovers: [
-      statValues.TOV,
-      statValues.TO,
-      statValues.to,
-      input.clutchSlice?.turnovers,
-      input.nonClutchSlice?.turnovers,
-    ],
-    events: [input.clutchSlice?.eventCount, input.nonClutchSlice?.eventCount],
-  };
-  const count = '(\\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)';
-  const metricPatterns = [
-    ['points', new RegExp(`\\b${count}\\s+(clutch\\s+)?points?\\b`, 'gi')],
-    ['rebounds', new RegExp(`\\b${count}\\s+rebounds?\\b`, 'gi')],
-    ['assists', new RegExp(`\\b${count}\\s+assists?\\b`, 'gi')],
-    ['steals', new RegExp(`\\b${count}\\s+steals?\\b`, 'gi')],
-    ['blocks', new RegExp(`\\b${count}\\s+blocks?\\b`, 'gi')],
-    ['turnovers', new RegExp(`\\b${count}\\s+(?:turnovers?|tos)\\b`, 'gi')],
-    ['events', new RegExp(`\\b${count}\\s+(?:clutch\\s+)?events?\\b`, 'gi')],
-  ];
-  for (const [metric, pattern] of metricPatterns) {
-    for (const match of text.matchAll(pattern)) {
-      const countValue = Number.isFinite(Number(match[1]))
-        ? Number(match[1])
-        : numberWordValues.get(match[1].toLowerCase());
-      const metricEvidence = metric === 'points' && match[2]
-        ? [input.clutchSlice?.points]
-        : supportedMetrics[metric];
-      if (!metricEvidence.includes(countValue)) {
-        throw new Error(`The takeaway model returned a numerical ${metric} claim not supported by the supplied stats or events.`);
-      }
-    }
-  }
-}
-
-function validateTakeaways(value, input) {
+function validateTakeaways(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('The takeaway model returned an invalid response object.');
   }
@@ -625,7 +489,6 @@ function validateTakeaways(value, input) {
     }
     normalizedTakeaways[field] = takeaway === null ? null : takeaway.trim();
   }
-  validateTakeawayGrounding(normalizedTakeaways, input);
   return normalizedTakeaways;
 }
 
@@ -699,7 +562,6 @@ export async function generateClutchTakeaways(input, {
             'Use clutchProduction for logged production in late-clock, overtime, or timestamp-fallback events. Use trackedPlayContext for logged action counts and their period, timestamp, or clock context. Use leverageAngle for a brief scouting or NIL angle based on those logged facts.',
             'Do not discuss untracked shooting statistics, shot quality, decision-making, percentages, score margins, winners, losses, or game outcomes. Do not invent actions, counts, numerical claims, or player details. Return JSON null when the supplied data does not support a takeaway.',
             'Keep the language direct and avoid unnecessary qualifications. Do not add a heading, introduction, or fields beyond the required JSON schema.',
-            'Do not add a heading, introduction, or fields beyond the required JSON schema.',
           ].join(' '),
         },
         { role: 'user', content: JSON.stringify(input) },
@@ -721,7 +583,7 @@ export async function generateClutchTakeaways(input, {
   } catch {
     throw new Error('The takeaway model returned malformed JSON.');
   }
-  return validateTakeaways(parsed, input);
+  return validateTakeaways(parsed);
 }
 
 function gameDate(game) {
