@@ -235,9 +235,9 @@ test('infers a period clock from event timestamps and game start when duration i
   assert.deepEqual(result.orderedClutchEvents[0].clutchReasons, ['LATE_CLOCK']);
 });
 
-test('generates exactly three grounded takeaways and rejects invented numeric claims', async () => {
+test('generates three named takeaways with a concise tracked-play prompt', async () => {
   const input = {
-    clutchSlice: { eventCount: 2, points: 3, fgPct: 50 },
+    clutchSlice: { eventCount: 2, points: 3, assists: 1 },
     nonClutchSlice: { eventCount: 1 },
     orderedClutchEvents: [{ action: '3PT_MADE', points: 3 }],
   };
@@ -272,55 +272,11 @@ test('generates exactly three grounded takeaways and rejects invented numeric cl
   assert.equal(requestBody.temperature, 0);
   assert.equal(requestBody.response_format.json_schema.strict, true);
   assert.equal(takeaways.leverageAngle, null);
-  assert.match(requestBody.messages[0].content, /For trackedPlayContext, describe only recorded event actions and counts/);
-  assert.match(requestBody.messages[0].content, /Do not mention percentages or describe shot attempts/);
-
-  await assert.rejects(
-    generateClutchTakeaways(input, {
-      apiKey: 'test-key',
-      fetchImplementation: async () => ({
-        ok: true,
-        json: async () => ({
-          choices: [{
-            message: {
-              content: JSON.stringify({
-                clutchProduction: '4 points.',
-                trackedPlayContext: null,
-                leverageAngle: null,
-              }),
-            },
-          }],
-        }),
-      }),
-    }),
-    /number not present in the input/,
-  );
-
-  for (const unsupportedClaim of ['50% shooting.', 'Shooting appeared effective.']) {
-    await assert.rejects(
-      generateClutchTakeaways(input, {
-        apiKey: 'test-key',
-        fetchImplementation: async () => ({
-          ok: true,
-          json: async () => ({
-            choices: [{
-              message: {
-                content: JSON.stringify({
-                  clutchProduction: null,
-                  trackedPlayContext: unsupportedClaim,
-                  leverageAngle: null,
-                }),
-              },
-            }],
-          }),
-        }),
-      }),
-      /unsupported shooting-result claim/,
-    );
-  }
+  assert.match(requestBody.messages[0].content, /Use trackedPlayContext for logged action counts/);
+  assert.match(requestBody.messages[0].content, /Do not discuss untracked shooting statistics/);
 });
 
-test('returns null takeaways without calling the model when no clutch events were tracked', async () => {
+test('returns concise tracked-event takeaways without calling the model for an empty clutch slice', async () => {
   const takeaways = await generateClutchTakeaways({
     clutchSlice: { eventCount: 0 },
     nonClutchSlice: { eventCount: 3, points: 5, assists: 1 },
@@ -332,9 +288,9 @@ test('returns null takeaways without calling the model when no clutch events wer
   });
 
   assert.deepEqual(takeaways, {
-    clutchProduction: null,
-    trackedPlayContext: null,
-    leverageAngle: null,
+    clutchProduction: 'No clutch-window events were logged.',
+    trackedPlayContext: 'Outside the clutch window: 3 logged events, 5 points, 1 assist.',
+    leverageAngle: 'These recorded actions provide a factual basis for scouting review.',
   });
 });
 

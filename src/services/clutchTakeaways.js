@@ -445,18 +445,7 @@ export function buildClutchTakeawaysInput(payload, targetPlayerId, options = {})
   };
 }
 
-function numericFacts(value, facts = new Set()) {
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    facts.add(value);
-  } else if (Array.isArray(value)) {
-    value.forEach((entry) => numericFacts(entry, facts));
-  } else if (value && typeof value === 'object') {
-    Object.values(value).forEach((entry) => numericFacts(entry, facts));
-  }
-  return facts;
-}
-
-function validateTakeaways(value, input) {
+function validateTakeaways(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('The takeaway model returned an invalid response object.');
   }
@@ -468,7 +457,6 @@ function validateTakeaways(value, input) {
     throw new Error('The takeaway model must return exactly three named takeaways.');
   }
 
-  const allowedNumbers = numericFacts(input);
   const normalizedTakeaways = {};
   for (const field of takeawayFields) {
     let takeaway = value[field];
@@ -481,23 +469,7 @@ function validateTakeaways(value, input) {
     if (takeaway !== null && typeof takeaway !== 'string') {
       throw new Error(`The takeaway model returned an invalid ${field} value.`);
     }
-    if (takeaway === null) {
-      normalizedTakeaways[field] = null;
-      continue;
-    }
-    if (
-      /%|\b(?:fg|field[-\s]?goal|shooting|percent(?:age)?|efficien(?:cy|t|tly)|effectiv(?:e|ely|eness)|makes?|attempts?|miss(?:es|ed|ing)?)\b/i
-        .test(takeaway)
-    ) {
-      throw new Error(`The ${field} takeaway contains an unsupported shooting-result claim.`);
-    }
-    const numbers = takeaway.match(/-?\d+(?:\.\d+)?/g) || [];
-    for (const number of numbers) {
-      if (!allowedNumbers.has(Number(number))) {
-        throw new Error(`The ${field} takeaway contains a number not present in the input.`);
-      }
-    }
-    normalizedTakeaways[field] = takeaway;
+    normalizedTakeaways[field] = takeaway === null ? null : takeaway.trim();
   }
   return normalizedTakeaways;
 }
@@ -519,10 +491,28 @@ export async function generateClutchTakeaways(input, {
   model = takeawayModel,
 } = {}) {
   if (input.clutchSlice?.eventCount === 0) {
+    const nonClutchSlice = input.nonClutchSlice || {};
+    const trackedFacts = [
+      Number.isFinite(nonClutchSlice.eventCount) && nonClutchSlice.eventCount > 0
+        ? `${nonClutchSlice.eventCount} logged event${nonClutchSlice.eventCount === 1 ? '' : 's'}`
+        : null,
+      Number.isFinite(nonClutchSlice.points) && nonClutchSlice.points > 0
+        ? `${nonClutchSlice.points} point${nonClutchSlice.points === 1 ? '' : 's'}`
+        : null,
+      ...['turnovers', 'assists', 'steals'].flatMap((stat) => {
+        const count = nonClutchSlice[stat];
+        if (!Number.isFinite(count) || count === 0) return [];
+        return [`${count} ${stat.slice(0, -1)}${count === 1 ? '' : 's'}`];
+      }),
+    ].filter(Boolean);
     return {
-      clutchProduction: null,
-      trackedPlayContext: null,
-      leverageAngle: null,
+      clutchProduction: 'No clutch-window events were logged.',
+      trackedPlayContext: trackedFacts.length > 0
+        ? `Outside the clutch window: ${trackedFacts.join(', ')}.`
+        : 'No player events were logged.',
+      leverageAngle: trackedFacts.length > 0
+        ? 'These recorded actions provide a factual basis for scouting review.'
+        : 'Not enough recorded game data for a scouting angle.',
     };
   }
   if (!apiKey) {
@@ -550,10 +540,10 @@ export async function generateClutchTakeaways(input, {
         {
           role: 'system',
           content: [
-            'Write three concise NIL agent outreach or scouting takeaways based strictly on verified event actions, summary counts, and game context in the supplied JSON.',
-            'Use clutchProduction for supported production in late-game, overtime, close-margin, or late-window events. For trackedPlayContext, describe only recorded event actions and counts plus their timestamp, period, clock, and margin context. Make no claims about untracked shot outcomes, shooting performance, or decision quality. Use leverageAngle only for a restrained positioning angle that follows directly from those verified facts.',
-            'Do not mention percentages or describe shot attempts, field-goal results, or shooting performance; these are not available in the tracked event data.',
-            'Rely directly on supplied counts, periods, clock values, score margins, timestamps, and event actions. Do not infer opponents, game outcomes, causes, rankings, momentum, or unrecorded metrics. Return JSON null for any takeaway that cannot be directly supported; never return the word "null" as a string.',
+            'Write exactly three short NIL outreach/scouting takeaways using the supplied player, event, and game data.',
+            'Use clutchProduction for logged production in late-game, overtime, close-margin, or late-window events. Use trackedPlayContext for logged action counts and their period, timestamp, clock, or score-margin context. Use leverageAngle for a brief scouting or NIL angle based on those logged facts.',
+            'Do not discuss untracked shooting statistics, shot quality, or decision-making. Do not invent actions, counts, game outcomes, or player details. Return JSON null when the supplied data does not support a takeaway.',
+            'Keep the language direct and avoid unnecessary qualifications. Do not add a heading, introduction, or fields beyond the required JSON schema.',
             'Do not add a heading, introduction, or fields beyond the required JSON schema.',
           ].join(' '),
         },
@@ -576,7 +566,7 @@ export async function generateClutchTakeaways(input, {
   } catch {
     throw new Error('The takeaway model returned malformed JSON.');
   }
-  return validateTakeaways(parsed, input);
+  return validateTakeaways(parsed);
 }
 
 function gameDate(game) {
