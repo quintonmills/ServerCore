@@ -5,8 +5,12 @@ import Player from '../src/models/Player.js';
 import Team from '../src/models/Team.js';
 import { omitStoredImages } from '../src/services/gamePersistence.js';
 
-test('game responses omit previously stored image fields', () => {
+test('game responses omit location, status, metadata, and media fields', () => {
   const game = omitStoredImages({
+    location: 'legacy-location',
+    status: 'COMPLETED',
+    metadata: { verifiedForLicensing: true },
+    generatedMedia: [],
     teamLogo: 'legacy-logo',
     imageGeneration: { prompt: 'legacy prompt' },
     gameData: {
@@ -23,12 +27,15 @@ test('game responses omit previously stored image fields', () => {
 
   assert.equal(game.teamLogo, undefined);
   assert.equal(game.imageGeneration, undefined);
+  assert.equal(game.location, undefined);
+  assert.equal(game.status, undefined);
+  assert.equal(game.metadata, undefined);
+  assert.equal(game.generatedMedia, undefined);
+  assert.equal(game.media, undefined);
   assert.deepEqual(game.gameData.players, [{ id: 'p1', PTS: 14 }]);
-  assert.equal(game.media.players, undefined);
-  assert.equal(game.media.team, undefined);
 });
 
-test('game schema does not store uploaded images or image-generation settings', () => {
+test('game schema omits location, status, metadata, and media', () => {
   const game = new Game({
     gameId: 'game-101',
     location: 'Marietta Rec League',
@@ -85,19 +92,23 @@ test('game schema does not store uploaded images or image-generation settings', 
   });
 
   assert.equal(game.validateSync(), undefined);
-  assert.equal(game.media.team, undefined);
-  assert.equal(game.media.players, undefined);
+  assert.equal(game.location, undefined);
+  assert.equal(game.status, undefined);
+  assert.equal(game.metadata, undefined);
+  assert.equal(game.media, undefined);
   assert.equal(game.gameData.players.Marcus.firstName, undefined);
   assert.equal(game.gameData.players.Marcus.lastName, undefined);
   assert.equal(game.gameData.players.Marcus.PTS, 14);
   assert.equal(game.gameData.players.Marcus.teamId, 'red-team');
-  assert.equal(game.media.imageGeneration, undefined);
   assert.equal(game.createdAt, undefined);
+  assert.equal(Game.schema.path('location'), undefined);
+  assert.equal(Game.schema.path('status'), undefined);
+  assert.equal(Game.schema.path('metadata'), undefined);
+  assert.equal(Game.schema.path('media'), undefined);
   assert.equal(Game.schema.path('gameData.players').instance, 'Mixed');
   assert.equal(Game.schema.path('gameData.events').instance, 'Mixed');
   assert.equal(Game.schema.path('gameData.boxScore'), undefined);
   assert.equal(Game.schema.path('timestamps.startedAt').instance, 'Date');
-  assert.equal(Game.schema.path('generatedMedia'), undefined);
 });
 
 test('game schema stores an optional idempotency key', () => {
@@ -141,7 +152,7 @@ test('game schema accepts player-only takeaway records without team data', () =>
   assert.equal(game.gameData.teamName, undefined);
 });
 
-test('game schema stores player stats, play-by-play events, and generated media', () => {
+test('game schema stores player stats and play-by-play events without generated media', () => {
   const game = new Game({
     gameId: 'game-102',
     location: 'ScoreKings Arena',
@@ -178,14 +189,6 @@ test('game schema stores player stats, play-by-play events, and generated media'
       },
       events: [{ type: 'shot_made', period: 1, points: 2 }],
     },
-    media: {
-      generatedMedia: [{
-        type: 'flyer',
-        playerId: 'player-1',
-        publicUrl: 'https://cdn.example.com/flyer.jpg',
-        downloadUrl: 'https://api.example.com/flyer/download',
-      }],
-    },
   });
 
   assert.equal(game.validateSync(), undefined);
@@ -193,7 +196,7 @@ test('game schema stores player stats, play-by-play events, and generated media'
   assert.equal(game.gameData.players.Marcus.PLUS_MINUS, -3);
   assert.equal(game.gameData.players.Marcus.FG3A, 5);
   assert.equal(game.gameData.events[0].type, 'shot_made');
-  assert.equal(game.media.generatedMedia[0].downloadUrl, 'https://api.example.com/flyer/download');
+  assert.equal(game.media, undefined);
   assert.equal(game.gameData.teamName, 'Red Team');
 });
 
@@ -217,11 +220,10 @@ test('game schema drops legacy photo fields', () => {
         to: 0,
       }],
     },
-    media: { players: [{ playerId: 'player-1', photos: ['one', 'two'] }] },
   });
 
   assert.equal(game.validateSync(), undefined);
-  assert.equal(game.media.players, undefined);
+  assert.equal(game.media, undefined);
 });
 
 test('player and team schemas expose the identifiers and metric fields used by the API', () => {
@@ -241,7 +243,7 @@ test('player and team schemas expose the identifiers and metric fields used by t
   assert.equal(team.logoUrl, undefined);
 });
 
-test('game and player schemas store licensing metadata and typed play-by-play fields', () => {
+test('game and player schemas omit game metadata and retain play-by-play fields', () => {
   const game = new Game({
     gameId: 'game-104',
     location: 'ScoreKings Arena',
@@ -257,14 +259,6 @@ test('game and player schemas store licensing metadata and typed play-by-play fi
         resultingScore: { teamA: 2, teamB: 0 },
       }],
     },
-    status: 'COMPLETED',
-    metadata: {
-      testMode: false,
-      verifiedForLicensing: true,
-      quarter: 'Q4',
-      periodDurationSeconds: 600,
-      timerSeconds: 540,
-    },
   });
   const player = new Player({
     playerId: 'player-2',
@@ -273,13 +267,11 @@ test('game and player schemas store licensing metadata and typed play-by-play fi
   });
 
   assert.equal(game.validateSync(), undefined);
-  assert.equal(game.status, 'COMPLETED');
-  assert.equal(game.metadata.verifiedForLicensing, true);
-  assert.equal(game.metadata.periodDurationSeconds, 600);
-  assert.equal(game.metadata.quarter, 'Q4');
+  assert.equal(game.status, undefined);
+  assert.equal(game.metadata, undefined);
+  assert.equal(game.media, undefined);
   assert.equal(game.gameData.events[0].action, 'PTS_2');
   assert.equal(game.gameData.events[0].resultingScore.teamA, 2);
   assert.equal(game.toObject().gameData.events[0].action, 'PTS_2');
   assert.equal(player.validateSync(), undefined);
-  assert.equal(game.media.generatedMedia.length, 0);
 });

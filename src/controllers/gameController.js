@@ -10,7 +10,6 @@ import {
 import {
   omitStoredImages,
   saveFinalizedGame,
-  saveGeneratedMedia,
   updateCareerStats,
   updateTeams,
 } from '../services/gamePersistence.js';
@@ -246,24 +245,6 @@ export function createGameController({
         } else {
           logWarning(result.reason, request.id, 'Failed to generate a game flyer');
           warnings.push('The game was saved, but one or more flyer graphics could not be generated.');
-        }
-      }
-
-      if (generated.length > 0) {
-        try {
-          const updatedGame = await saveGeneratedMedia(
-            GameModel,
-            gamePayload.idempotencyKey,
-            generated,
-          );
-          if (updatedGame) {
-            finalizedGame = updatedGame;
-          } else {
-            throw new Error('The finalized game could not be updated with generated media');
-          }
-        } catch (error) {
-          logWarning(error, request.id, 'Failed to save generated flyer links');
-          warnings.push('The game was saved, but flyer links could not be recorded.');
         }
       }
 

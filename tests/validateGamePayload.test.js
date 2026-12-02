@@ -108,7 +108,6 @@ test('accepts an optional boolean top-performer flag and rejects other types', (
 
 test('accepts game history fields and nested or flattened box-score metrics', () => {
   const payload = structuredClone(validPayload);
-  payload.status = 'completed';
   payload.startedAt = '2026-10-26T12:00:00.000Z';
   payload.completedAt = '2026-10-26T13:00:00.000Z';
   payload.events = [{ type: 'shot_made', period: 1, playerId: 'p1' }];
@@ -126,7 +125,6 @@ test('accepts game history fields and nested or flattened box-score metrics', ()
 
 test('validates structured play-by-play events and licensing metadata', () => {
   const payload = structuredClone(validPayload);
-  payload.status = 'IN_PROGRESS';
   payload.events = [{
     period: 'Q1',
     playerId: 'p1',
@@ -151,8 +149,8 @@ test('validates structured play-by-play events and licensing metadata', () => {
   assert.ok(errors.some((error) => error.includes('metadata.verifiedForLicensing')));
   assert.ok(errors.some((error) => error.includes('metadata.timerSeconds')));
 
-  payload.status = 'CANCELLED';
-  assert.ok(validateGamePayload(payload).some((error) => error.includes('status must be')));
+  payload.status = 'COMPLETED';
+  assert.ok(validateGamePayload(payload).some((error) => error.includes('status is not allowed')));
 });
 
 test('rejects malformed play-by-play entries, timestamps, and box-score metrics', () => {

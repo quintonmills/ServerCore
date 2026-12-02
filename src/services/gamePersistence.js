@@ -9,6 +9,11 @@ export function omitStoredImages(game) {
   delete safeGame.imageGeneration;
   delete safeGame.teamLogo;
   delete safeGame.teamLogoUrl;
+  delete safeGame.location;
+  delete safeGame.status;
+  delete safeGame.metadata;
+  delete safeGame.generatedMedia;
+  delete safeGame.media;
   if (safeGame.gameData?.players) {
     const storedPlayers = safeGame.gameData.players;
     const players = Array.isArray(storedPlayers)
@@ -32,24 +37,13 @@ export function omitStoredImages(game) {
       : Object.values(safeGame.gameData.events);
     safeGame.gameData = { ...safeGame.gameData, events };
   }
-  if (!safeGame.media || typeof safeGame.media !== 'object') return safeGame;
-
-  safeGame.media = { ...safeGame.media };
-  delete safeGame.media.team;
-  delete safeGame.media.teamA;
-  delete safeGame.media.teamB;
-  delete safeGame.media.players;
-  delete safeGame.media.imageGeneration;
   return safeGame;
 }
 
 export async function saveFinalizedGame(GameModel, payload) {
   const { gameId, timestamps, ...setPayload } = payload;
-  const gameFields = { ...setPayload };
-  delete gameFields.media;
-  delete gameFields.imageGeneration;
   const $set = {
-    ...gameFields,
+    ...setPayload,
     'timestamps.updatedAt': timestamps.updatedAt,
   };
   if (timestamps.startedAt !== undefined) {
@@ -61,17 +55,17 @@ export async function saveFinalizedGame(GameModel, payload) {
   const update = {
     $set,
     $unset: {
-      'media.teamA': '',
-      'media.teamB': '',
-      'media.team': '',
-      'media.players': '',
-      'media.imageGeneration': '',
+      location: '',
+      status: '',
+      metadata: '',
+      media: '',
       imageGeneration: '',
+      teamLogo: '',
+      teamLogoUrl: '',
     },
     $setOnInsert: {
       gameId,
       'timestamps.createdAt': timestamps.createdAt,
-      'media.generatedMedia': payload.media?.generatedMedia || [],
     },
   };
   try {
@@ -134,24 +128,5 @@ export async function updateTeams(TeamModel, team) {
     { teamId: team.teamId },
     { $set: { name: team.name }, $unset: { logoUrl: '' } },
     { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true, strict: false },
-  );
-}
-
-export async function saveGeneratedMedia(GameModel, idempotencyKey, generated) {
-  return GameModel.findOneAndUpdate(
-    { idempotencyKey },
-    {
-      $push: {
-        'media.generatedMedia': {
-          $each: generated.map((graphic) => ({
-            type: 'flyer',
-            playerId: graphic.playerId,
-            publicUrl: graphic.publicUrl,
-            downloadUrl: graphic.downloadUrl,
-          })),
-        },
-      },
-    },
-    { new: true, runValidators: true },
   );
 }

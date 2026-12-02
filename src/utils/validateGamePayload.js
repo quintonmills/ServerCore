@@ -14,7 +14,6 @@ const rootFields = new Set([
   'players',
   'boxScore',
   'events',
-  'status',
   'startedAt',
   'completedAt',
   'imageGeneration',
@@ -567,9 +566,6 @@ export function validateGamePayload(payload) {
     validateTeam(payload.teamB, 'teamB', errors);
   }
   validateTeams(payload.teams, errors);
-  for (const field of ['status']) {
-    if (payload[field] !== undefined) checkString(payload[field], field, errors, 50);
-  }
   for (const field of ['startedAt', 'completedAt']) {
     if (payload[field] !== undefined && (
       typeof payload[field] !== 'string' ||
@@ -577,10 +573,6 @@ export function validateGamePayload(payload) {
     )) {
       errors.push(`${field} must be a valid date string`);
     }
-  }
-  if (typeof payload.status === 'string' &&
-      !['IN_PROGRESS', 'COMPLETED'].includes(payload.status.toUpperCase())) {
-    errors.push('status must be IN_PROGRESS or COMPLETED');
   }
   if (payload.boxScore !== undefined) validateBoxScore(payload.boxScore, errors);
   if (payload.events !== undefined) {

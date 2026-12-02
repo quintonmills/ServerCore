@@ -92,9 +92,6 @@ function applyGameUpdate(existing, update) {
       applyPath(path, value);
     }
   }
-  if (update.$push?.['media.generatedMedia']) {
-    game.media.generatedMedia.push(...update.$push['media.generatedMedia'].$each);
-  }
   return game;
 }
 
@@ -183,7 +180,10 @@ test('finalize returns three takeaways for every player without generating graph
       'trackedPlayContext',
       'leverageAngle',
     ]);
-    assert.deepEqual(body.game.media.generatedMedia, []);
+    assert.equal(body.game.media, undefined);
+    assert.equal(body.game.status, undefined);
+    assert.equal(body.game.metadata, undefined);
+    assert.equal(body.game.location, undefined);
     assert.equal(savedGame.gameData.players.Marcus.PTS, 14);
   });
 });
@@ -298,18 +298,15 @@ test('finalize stores a readable game ID and returns generated graphics', async 
   };
   const GameModel = {
     async findOneAndUpdate(filter, update, options) {
-      if (update.$push) {
-        savedGame = applyGameUpdate(savedGame, update);
-        return savedGame;
-      }
       savedPayload = update.$set;
       assert.deepEqual(update.$unset, {
-        'media.teamA': '',
-        'media.teamB': '',
-        'media.team': '',
-        'media.players': '',
-        'media.imageGeneration': '',
+        location: '',
+        status: '',
+        metadata: '',
+        media: '',
         imageGeneration: '',
+        teamLogo: '',
+        teamLogoUrl: '',
       });
       assert.deepEqual(filter, { idempotencyKey: 'finalize-request-101' });
       assert.deepEqual(options, {
@@ -366,7 +363,10 @@ test('finalize stores a readable game ID and returns generated graphics', async 
       assert.equal(body.game.gameData.events.length, 2);
       assert.deepEqual(body.game.gameData.events.map((event) => event.action), ['PTS_2', 'PTS_2']);
       assert.equal(body.game.gameData.boxScore, undefined);
-      assert.equal(body.game.media.generatedMedia[0].publicUrl, body.graphics[0].publicUrl);
+      assert.equal(body.game.media, undefined);
+      assert.equal(body.game.location, undefined);
+      assert.equal(body.game.status, undefined);
+      assert.equal(body.game.metadata, undefined);
       assert.equal(body.graphics.length, 3);
       assert.deepEqual(renderedPlayers, ['p2', 'p3', 'p1']);
       assert.equal(body.graphics[0].playerId, 'p2');
@@ -381,7 +381,10 @@ test('finalize stores a readable game ID and returns generated graphics', async 
       );
       assert.match(savedGame.gameId, /^marietta-rec-league-/);
       assert.equal(savedPayload.idempotencyKey, 'finalize-request-101');
-      assert.equal(savedPayload.status, 'COMPLETED');
+      assert.equal(savedPayload.location, undefined);
+      assert.equal(savedPayload.status, undefined);
+      assert.equal(savedPayload.metadata, undefined);
+      assert.equal(savedPayload.media, undefined);
       assert.equal(savedPayload.gameData.players.Marcus.PTS, 14);
       assert.equal(savedPayload.gameData.players.Marcus.REB, 5);
       assert.equal(savedPayload.gameData.players.Marcus.jersey, '3');
@@ -405,7 +408,6 @@ test('finalize stores a readable game ID and returns generated graphics', async 
       assert.equal(statUpdates[0].update.$setOnInsert.playerId, 'p1');
       assert.equal(statUpdates[0].update.$inc['careerStats.pts'], 14);
       assert.equal(statUpdates[0].update.$inc['careerStats.gamesPlayed'], 1);
-      assert.equal(savedPayload.metadata.verifiedForLicensing, true);
       assert.equal(statUpdates[0].update.$set.teamId, 'red-team');
       assert.equal(teamUpdates.length, 1);
       assert.deepEqual(teamUpdates[0].update, {
@@ -418,11 +420,7 @@ test('finalize stores a readable game ID and returns generated graphics', async 
         'players',
         'teamName',
       ]);
-      assert.equal(savedPayload.media, undefined);
       assert.equal(body.game.gameData.players[0].photos, undefined);
-      assert.equal(body.game.media.team, undefined);
-      assert.equal(body.game.media.players, undefined);
-      assert.equal(body.game.media.imageGeneration, undefined);
       assert.equal(renderedPlayers.length, 3);
 
       const downloadUrl = new URL(body.graphics[0].downloadUrl);
@@ -458,10 +456,6 @@ test('finalize evaluates and generates a five-player graphic pack concurrently',
   const app = createTestApp({
     GameModel: {
       async findOneAndUpdate(_filter, update) {
-        if (update.$push) {
-          savedGame = applyGameUpdate(savedGame, update);
-          return savedGame;
-        }
         savedGame = applyGameUpdate(undefined, update);
         savedGame._id = 'five-player-game';
         return savedGame;
@@ -497,7 +491,7 @@ test('finalize evaluates and generates a five-player graphic pack concurrently',
     assert.deepEqual(body.graphics.map((graphic) => graphic.playerId), ['p5', 'p4', 'p3', 'p2', 'p1']);
     assert.equal(body.game.gameData.boxScore, undefined);
     assert.equal(body.game.gameData.players[0].PTS, 18);
-    assert.equal(body.game.media.generatedMedia.length, 5);
+    assert.equal(body.game.media, undefined);
     assert.equal(statUpdates.length, 5);
     assert.equal(maxActiveGenerations, 5);
     assert.deepEqual(body.graphics.map((graphic) => graphic.playerName), [
@@ -542,7 +536,6 @@ test('persists game history when optional flyer photos or team logos are not sup
   let savedPayload;
   const incompletePayload = structuredClone(payload);
   delete incompletePayload.boxScore;
-  incompletePayload.status = 'COMPLETED';
   incompletePayload.startedAt = '2026-10-26T12:00:00.000Z';
   incompletePayload.completedAt = '2026-10-26T13:00:00.000Z';
   delete incompletePayload.players[0].photos;
@@ -573,14 +566,15 @@ test('persists game history when optional flyer photos or team logos are not sup
     assert.equal(body.game._id, 'saved-without-flyer');
     assert.deepEqual(body.graphics, []);
     assert.equal(savedPayload.media, undefined);
-    assert.equal(savedPayload.status, 'COMPLETED');
+    assert.equal(savedPayload.status, undefined);
+    assert.equal(savedPayload.metadata, undefined);
+    assert.equal(savedPayload.location, undefined);
     assert.equal(savedPayload.idempotencyKey, 'game-101');
     assert.equal(savedPayload['timestamps.startedAt'], incompletePayload.startedAt);
     assert.equal(savedPayload['timestamps.completedAt'], incompletePayload.completedAt);
     assert.equal(savedPayload.gameData.players.Marcus.id, 'p1');
     assert.equal(savedPayload.gameData.players.Marcus.PTS, 14);
     assert.deepEqual(savedPayload.gameData.events.map((event) => event.action), ['PTS_2']);
-    assert.deepEqual(savedPayload.metadata, { testMode: false, verifiedForLicensing: true });
   });
 });
 
@@ -718,7 +712,7 @@ test('returns a successful game save with a warning when flyer generation fails'
     const body = await response.json();
 
     assert.equal(response.status, 200);
-    assert.equal(body.game.status, 'COMPLETED');
+    assert.equal(body.game.status, undefined);
     assert.deepEqual(body.graphics, []);
     assert.deepEqual(body.warnings, [
       'The game was saved, but one or more flyer graphics could not be generated.',
@@ -726,11 +720,10 @@ test('returns a successful game save with a warning when flyer generation fails'
   });
 });
 
-test('keeps game submission successful when flyer links cannot be recorded', async () => {
+test('returns generated flyers without persisting media metadata', async () => {
   const app = createTestApp({
     GameModel: {
       async findOneAndUpdate(_filter, update) {
-        if (update.$push) throw new Error('Generated-media update failed');
         return applyGameUpdate(undefined, update);
       },
     },
@@ -750,11 +743,10 @@ test('keeps game submission successful when flyer links cannot be recorded', asy
     const body = await response.json();
 
     assert.equal(response.status, 200);
-    assert.equal(body.game.status, 'COMPLETED');
+    assert.equal(body.game.status, undefined);
+    assert.equal(body.game.media, undefined);
     assert.equal(body.graphics.length, 1);
-    assert.deepEqual(body.warnings, [
-      'The game was saved, but flyer links could not be recorded.',
-    ]);
+    assert.equal(body.warnings, undefined);
   });
 });
 
@@ -821,7 +813,8 @@ test('returns success for a saved no-flyer game with no media object in the data
 
     assert.equal(response.status, 200);
     assert.equal(body.game._id, 'saved-without-media');
-    assert.equal(body.game.status, 'COMPLETED');
+    assert.equal(body.game.status, undefined);
+    assert.equal(body.game.media, undefined);
     assert.deepEqual(body.graphics, []);
   });
 });
@@ -866,7 +859,8 @@ test('returns success for a saved game with no eligible flyer despite ancillary 
 
     assert.equal(response.status, 200);
     assert.equal(saveCalls, 1);
-    assert.equal(body.game.status, 'COMPLETED');
+    assert.equal(body.game.status, undefined);
+    assert.equal(body.game.media, undefined);
     assert.deepEqual(body.graphics, []);
     assert.deepEqual(body.warnings, [
       'The game was saved, but team records could not be updated.',
@@ -906,6 +900,8 @@ test('rendering failure does not turn a successfully saved game into an error', 
 
     assert.equal(response.status, 200);
     assert.equal(body.game.gameData.players[0].PTS, 18);
+    assert.equal(body.game.status, undefined);
+    assert.equal(body.game.media, undefined);
     assert.deepEqual(body.graphics, []);
     assert.deepEqual(body.warnings, [
       'The game was saved, but one or more flyer graphics could not be generated.',

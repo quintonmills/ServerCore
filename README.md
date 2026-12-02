@@ -126,7 +126,6 @@ The legacy full-game form remains available for multi-player requests and flyer 
       "to": 2
     }
   ],
-  "status": "COMPLETED",
   "startedAt": "2026-10-21T11:00:00.000Z",
   "completedAt": "2026-10-21T12:00:00.000Z",
   "events": [
@@ -139,15 +138,14 @@ The legacy full-game form remains available for multi-player requests and flyer 
     }
   ],
   "metadata": {
-    "testMode": false,
-    "verifiedForLicensing": true
+    "periodDurationSeconds": 600
   }
 }
 ```
 
-For legacy NIL analysis, set `analysisMode` to `nil_agent_outreach`; the full five-player lineup is supported. The lean form always analyzes its one top-level player. Legacy requests without `analysisMode` may still include image inputs to generate flyer graphics, but uploaded image data and image-generation settings are not persisted. `topPerformer` remains an optional boolean for legacy flyer selection. Older clients may submit `boxScore`; its stats are merged into the matching player and no separate box-score field is stored. Stats can use uppercase or lowercase keys. Legacy event properties remain accepted for older clients, but they are not used as takeaway evidence for team outcomes or score margins. `metadata` optionally stores `testMode` and `verifiedForLicensing` booleans. `teamId` values identify corresponding Team and Player records. When team data is supplied, the team name and roster are stored under `gameData`; lifecycle dates are stored under `timestamps`. In MongoDB, `gameData.players` is keyed by player name, and each player entry contains that player's stats. Events are stored as an array in API responses and keyed by action in MongoDB; repeated actions get numbered suffixes. The API limits the complete stored game payload to 14 MB to stay safely below MongoDB's 16 MB document limit. Legacy two-team requests remain accepted.
+For legacy NIL analysis, set `analysisMode` to `nil_agent_outreach`; the full five-player lineup is supported. The lean form always analyzes its one top-level player. Legacy requests without `analysisMode` may still include image inputs to generate flyer graphics, but uploaded image data and image-generation settings are not persisted. `topPerformer` remains an optional boolean for legacy flyer selection. Older clients may submit `boxScore`; its stats are merged into the matching player and no separate box-score field is stored. Stats can use uppercase or lowercase keys. Legacy event properties remain accepted for older clients, but they are not used as takeaway evidence for team outcomes or score margins. Optional `metadata` can provide timer context but is not stored. `location` is used to create a readable game ID but is not stored. `teamId` values identify corresponding Team and Player records. When team data is supplied, the team name and roster are stored under `gameData`; lifecycle dates are stored under `timestamps`. In MongoDB and API responses, events are stored as arrays, preserving repeated actions as separate entries. The API limits the complete stored game payload to 14 MB to stay safely below MongoDB's 16 MB document limit. Legacy two-team requests remain accepted. The game record omits `location`, `status`, `metadata`, and `media`.
 
-The lean form and legacy NIL mode return one result per analyzed player with exactly three takeaway fields: `clutchProduction`, `trackedPlayContext`, and `leverageAngle`. The clutch slicer uses period, clock/elapsed fields, and timestamps; it does not infer clutch status from score margins or team outcomes. The generator and response validator reject unsupported numeric, percentage, and game-outcome claims. Unsupported angles are returned as `null`. NIL mode does not generate flyer graphics. Omitting `analysisMode` from a legacy full-game payload keeps the legacy graphics behavior.
+The lean form and legacy NIL mode return one result per analyzed player with exactly three takeaway fields: `clutchProduction`, `trackedPlayContext`, and `leverageAngle`. The clutch slicer uses period, clock/elapsed fields, and timestamps; it does not infer clutch status from score margins or team outcomes. The prompt asks the generator to use tracked actions and counts only and return `null` for unsupported angles; the server validates the response shape without content-based claim rejection. NIL mode does not generate flyer graphics. Omitting `analysisMode` from a legacy full-game payload keeps the legacy graphics behavior.
 
 Example response in takeaway mode:
 
@@ -172,9 +170,7 @@ For requests without `analysisMode`, the API returns `200 OK` with the upserted 
   "game": {
     "_id": "671000000000000000000001",
     "gameId": "marietta-rec-league-20261021-110000000Z",
-    "location": "Marietta Rec League",
     "idempotencyKey": "game-101",
-    "status": "COMPLETED",
     "timestamps": {
       "startedAt": "2026-10-21T11:00:00.000Z",
       "completedAt": "2026-10-21T12:00:00.000Z",
@@ -212,19 +208,6 @@ For requests without `analysisMode`, the API returns `200 OK` with the upserted 
       "events": [
         { "type": "shot_made", "period": 1, "playerId": "p1", "points": 2 }
       ]
-    },
-    "media": {
-      "team": {},
-      "players": [],
-      "generatedMedia": [
-        {
-          "type": "flyer",
-          "playerId": "p1",
-          "publicUrl": "https://scorekings-api.example.com/output/marietta-rec-league-20261021-110000000Z-p1-<unique-id>.jpg",
-          "downloadUrl": "https://scorekings-api.example.com/api/games/flyers/marietta-rec-league-20261021-110000000Z-p1-<unique-id>.jpg/download"
-        }
-      ],
-      "imageGeneration": { "size": "1024x1536", "quality": "high" }
     }
   },
   "graphics": [
@@ -271,7 +254,7 @@ Single-game stats deterministically set the visual tier before the prompt is sen
 | Tier 2 — En Fuego | 12+ points, 6+ assists, or a double-double in points/rebounds/assists | Dark-mode overlay, neon-lime (`#CCFF00`) diagonal accents, motion-blur highlights, and a STAT BREAKOUT badge |
 | Tier 3 — King of the Court | 18+ points or `topPerformer: true` | Obsidian canvas (`#050505`), chrome/gold text, subtle crown motifs, and dynamic magazine-cover border breaks |
 
-Tier 3 takes precedence when a player qualifies for multiple tiers. Ranking remains points, then rebounds, then assists, descending; ties retain incoming player order. OpenAI generates the complete flyer image, which the backend saves directly without local image composition. Uploaded player photos and team logos used for legacy generation are not stored with the game; generated JPEGs are written to `output/` (ignored by git) and served at `/output/<filename>` for preview and `/api/games/flyers/<filename>/download` as an attachment. Flyer URLs are appended to `media.generatedMedia` after image generation succeeds. Set `PUBLIC_BASE_URL` to the externally reachable HTTPS API origin.
+Tier 3 takes precedence when a player qualifies for multiple tiers. Ranking remains points, then rebounds, then assists, descending; ties retain incoming player order. OpenAI generates the complete flyer image, which the backend saves directly without local image composition. Uploaded player photos and team logos used for legacy generation are not stored with the game; generated JPEGs are written to `output/` (ignored by git) and served at `/output/<filename>` for preview and `/api/games/flyers/<filename>/download` as an attachment. Generated flyer details are returned in the top-level `graphics` response array but are not stored in the game document. Set `PUBLIC_BASE_URL` to the externally reachable HTTPS API origin.
 
 Because the full flyer typography and logo placement are generated by an image model, text, statistics, and logos may not render perfectly every time. Review generated flyers before sharing them when exact typography or score accuracy is essential.
 

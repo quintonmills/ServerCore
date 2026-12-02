@@ -15,7 +15,7 @@ test('canonicalizes players when the game has no optional team', () => {
   assert.equal(player.teamId, undefined);
 });
 
-test('creates a game payload with a default location and no team media', () => {
+test('creates a lean game payload without location, status, metadata, or media', () => {
   const { gamePayload, team } = createGamePayload({
     gameId: 'game-1',
     players: [],
@@ -23,7 +23,9 @@ test('creates a game payload with a default location and no team media', () => {
   });
 
   assert.equal(team, undefined);
-  assert.equal(gamePayload.location, 'game');
   assert.equal(gamePayload.gameId, 'game-20260102-030405000Z');
-  assert.deepEqual(gamePayload.media, { generatedMedia: [] });
+  assert.equal('location' in gamePayload, false);
+  assert.equal('status' in gamePayload, false);
+  assert.equal('metadata' in gamePayload, false);
+  assert.equal('media' in gamePayload, false);
 });
