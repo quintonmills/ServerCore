@@ -98,13 +98,14 @@ export function createGamePayload(payload) {
   const canonicalPlayers = getCanonicalPlayers(payload);
   const now = new Date();
   const gameTimestamp = payload.startedAt || payload.completedAt || now;
+  const gameId = readableGameId(payload.location || payload.playerId || 'game', gameTimestamp);
   const status = (payload.status || 'COMPLETED').toUpperCase();
   const playerData = playersByName(
     canonicalPlayers.map(({ firstName, lastName, ...player }) => player),
   );
   const gamePayload = {
-    gameId: readableGameId(payload.location, gameTimestamp),
-    idempotencyKey: payload.idempotencyKey ?? payload.gameId,
+    gameId,
+    idempotencyKey: payload.idempotencyKey ?? payload.gameId ?? gameId,
     location: payload.location || 'game',
     status,
     timestamps: {
@@ -116,7 +117,7 @@ export function createGamePayload(payload) {
       updatedAt: now,
     },
     gameData: {
-      teamName: team?.name,
+      ...(team?.name ? { teamName: team.name } : {}),
       players: playerData,
       events: eventsByAction(payload.events || []),
     },

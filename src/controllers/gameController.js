@@ -19,6 +19,28 @@ function logWarning(error, requestId, message) {
   logger.error({ err: serializeError(error), requestId }, message);
 }
 
+function gamePayloadForStorage(payload) {
+  if (Array.isArray(payload.players)) return payload;
+  const stats = payload.stats;
+  return {
+    playerId: payload.playerId,
+    startedAt: payload.timestamps.startedAt,
+    completedAt: payload.timestamps.completedAt,
+    players: [{
+      id: payload.playerId,
+      name: payload.playerName,
+      stats,
+      pts: stats.PTS,
+      reb: stats.REB,
+      ast: stats.AST,
+      stl: stats.STL,
+      blk: stats.BLK,
+      to: stats.TOV,
+    }],
+    events: payload.events,
+  };
+}
+
 async function validateFlyerImages(players, playerInputs, team) {
   await Promise.all(
     players.flatMap((player) => {
@@ -114,6 +136,7 @@ export function createGameController({
       return;
     }
 
+    const singlePlayerTakeaway = !Array.isArray(request.body.players);
     const {
       gamePayload,
       canonicalPlayers,
@@ -121,31 +144,51 @@ export function createGameController({
       playerInputs,
       players,
       team,
-    } = createGamePayload(request.body);
+    } = createGamePayload(gamePayloadForStorage(request.body));
     const generated = [];
 
-    if (request.body.analysisMode === 'nil_agent_outreach') {
+    if (singlePlayerTakeaway || request.body.analysisMode === 'nil_agent_outreach') {
       try {
         const takeaways = await Promise.all(canonicalPlayers.map(async (player) => {
+          const {
+            id,
+            name,
+            jersey,
+            PTS,
+            REB,
+            AST,
+            STL,
+            BLK,
+            TOV,
+            ...playerAttributes
+          } = player;
+          const canonicalStats = Object.fromEntries(
+            Object.entries(playerAttributes).filter(([field]) =>
+              !['firstName', 'lastName', 'team', 'teamId', 'topPerformer'].includes(field)),
+          );
+          const playerStats = { PTS, REB, AST, STL, BLK, TOV, ...canonicalStats };
+          const stats = singlePlayerTakeaway ? request.body.stats : playerStats;
           const generatedTakeaways = await generateClutchTakeaways({
             ...buildClutchTakeawaysInput(request.body, player.id),
+            playerId: player.id,
+            playerName: player.name,
+            stats,
             game: {
               location: request.body.location,
-              startedAt: request.body.startedAt,
-              completedAt: request.body.completedAt,
-              teamName: team?.name,
+              startedAt: request.body.timestamps?.startedAt || request.body.startedAt,
+              completedAt: request.body.timestamps?.completedAt || request.body.completedAt,
             },
             player: {
-              id: player.id,
-              name: player.name,
-              team: player.team,
-              jersey: player.jersey,
-              pts: player.PTS,
-              reb: player.REB,
-              ast: player.AST,
-              stl: player.STL,
-              blk: player.BLK,
-              to: player.TOV,
+              id,
+              name,
+              jersey,
+              ...playerStats,
+              pts: PTS,
+              reb: REB,
+              ast: AST,
+              stl: STL,
+              blk: BLK,
+              to: TOV,
             },
           });
           return {

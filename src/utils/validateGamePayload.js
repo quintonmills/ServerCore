@@ -147,6 +147,43 @@ const statFields = [
 ];
 const statFieldSet = new Set(statFields);
 const maxGameDocumentBytes = 14 * 1024 * 1024;
+const takeawayPayloadFields = new Set([
+  'playerId',
+  'playerName',
+  'stats',
+  'events',
+  'timestamps',
+]);
+const takeawayEventFields = new Set([
+  'period',
+  'action',
+  'points',
+  'timestamp',
+  'gameClockSeconds',
+  'elapsedSeconds',
+  'elapsedSecondsInPeriod',
+  'timerSeconds',
+  'secondsElapsed',
+  'seckSecondsRemaining',
+  'periodDurationSeconds',
+  'quarondsRemainingInPeriod',
+  'clocterDurationSeconds',
+  'periodLengthSeconds',
+  'periodDurationMinutes',
+  'quarterDurationMinutes',
+  'periodLengthMinutes',
+]);
+const takeawayActionPoints = new Map([
+  ['PTS_1', 1],
+  ['PTS_2', 2],
+  ['PTS_3', 3],
+  ['REB', 0],
+  ['AST', 0],
+  ['STL', 0],
+  ['BLK', 0],
+  ['TO', 0],
+  ['TOV', 0],
+]);
 const imageSizes = new Set(['1024x1024', '1024x1536', '1536x1024', 'auto']);
 const imageQualities = new Set(['low', 'medium', 'high', 'auto']);
 
@@ -405,11 +442,104 @@ function validateBoxScore(boxScore, errors) {
   });
 }
 
+function validateSinglePlayerTakeawayPayload(payload) {
+  const errors = [];
+  checkUnknownFields(payload, takeawayPayloadFields, '', errors);
+  checkString(payload.playerId, 'playerId', errors, 100);
+  checkString(payload.playerName, 'playerName', errors, 200);
+
+  if (!isRecord(payload.stats)) {
+    errors.push('stats must be an object');
+  } else {
+    checkUnknownFields(payload.stats, statFieldSet, 'stats.', errors);
+    for (const stat of ['PTS', 'REB', 'AST', 'STL', 'BLK', 'TOV']) {
+      if (payload.stats[stat] === undefined) {
+        errors.push(`stats.${stat} is required`);
+      }
+    }
+    for (const stat of Object.keys(payload.stats)) {
+      if (stat === 'PLUS_MINUS' || stat === 'plusMinus') {
+        if (typeof payload.stats[stat] !== 'number' || !Number.isFinite(payload.stats[stat])) {
+          errors.push(`stats.${stat} must be a finite number`);
+        }
+      } else {
+        checkNumber(payload.stats[stat], `stats.${stat}`, errors);
+      }
+    }
+  }
+
+  if (!Array.isArray(payload.events)) {
+    errors.push('events must be an array');
+  } else {
+    payload.events.forEach((event, index) => {
+      const path = `events[${index}]`;
+      if (!isRecord(event)) {
+        errors.push(`${path} must be an object`);
+        return;
+      }
+      checkUnknownFields(event, takeawayEventFields, `${path}.`, errors);
+      if (
+        !(typeof event.period === 'string' && event.period.trim()) &&
+        !(typeof event.period === 'number' && Number.isFinite(event.period))
+      ) {
+        errors.push(`${path}.period must be a number or non-empty string`);
+      }
+      checkString(event.action, `${path}.action`, errors, 100);
+      if (typeof event.action === 'string') {
+        const actionPoints = takeawayActionPoints.get(event.action);
+        if (actionPoints === undefined) {
+          errors.push(`${path}.action is not a supported player stat action`);
+        } else if (event.points !== actionPoints) {
+          errors.push(`${path}.points must match the value for ${path}.action`);
+        }
+      }
+      checkNumber(event.points, `${path}.points`, errors);
+      if (event.timestamp !== undefined && (
+        typeof event.timestamp !== 'string' ||
+        Number.isNaN(Date.parse(event.timestamp))
+      )) {
+        errors.push(`${path}.timestamp must be a valid date string`);
+      }
+      for (const field of takeawayEventFields) {
+        if (field === 'period' || field === 'action' || field === 'timestamp') continue;
+        if (event[field] !== undefined) checkNumber(event[field], `${path}.${field}`, errors);
+      }
+    });
+  }
+
+  if (!isRecord(payload.timestamps)) {
+    errors.push('timestamps must be an object');
+  } else {
+    checkUnknownFields(payload.timestamps, new Set(['startedAt', 'completedAt']), 'timestamps.', errors);
+    for (const field of ['startedAt', 'completedAt']) {
+      if (
+        typeof payload.timestamps[field] !== 'string' ||
+        Number.isNaN(Date.parse(payload.timestamps[field]))
+      ) {
+        errors.push(`timestamps.${field} must be a valid date string`);
+      }
+    }
+  }
+
+  if (Buffer.byteLength(JSON.stringify(payload), 'utf8') > maxGameDocumentBytes) {
+    errors.push('The complete game payload must be at most 14 MB so it fits safely in MongoDB');
+  }
+  return errors;
+}
+
 export function validateGamePayload(payload) {
   const errors = [];
 
   if (!isRecord(payload)) {
     return ['Request body must be a JSON object'];
+  }
+
+  if (
+    payload.playerId !== undefined ||
+    payload.playerName !== undefined ||
+    payload.stats !== undefined
+  ) {
+    return validateSinglePlayerTakeawayPayload(payload);
   }
 
   checkUnknownFields(payload, rootFields, '', errors);

@@ -6,14 +6,14 @@ import {
   generateClutchTakeaways,
 } from '../src/services/clutchTakeaways.js';
 
-test('slices one player using close margin, late clock, and overtime state', () => {
+test('slices one player using late clock and overtime state', () => {
   const result = buildClutchTakeawaysInput({
     events: [
-      { playerId: 'target', timestamp: '2026-01-01T10:00:00Z', period: 1, scoreMargin: 5, action: '3PT_MADE' },
+      { playerId: 'target', timestamp: '2026-01-01T10:00:00Z', period: 1, gameClockSeconds: 700, action: '3PT_MADE' },
       { playerId: 'target', timestamp: '2026-01-01T10:01:00Z', period: 4, secondsRemainingInPeriod: 240, action: '2PT_MADE' },
-      { actorId: 'target', timestamp: '2026-01-01T10:02:00Z', period: 'OT1', scoreMargin: 8, action: 'FT_MADE' },
-      { playerId: 'target', timestamp: '2026-01-01T10:03:00Z', period: 2, scoreMargin: 8, secondsRemainingInPeriod: 300, action: 'TURNOVER' },
-      { playerId: 'other', timestamp: '2026-01-01T10:04:00Z', period: 4, scoreMargin: 0, action: 'STEAL' },
+      { actorId: 'target', timestamp: '2026-01-01T10:02:00Z', period: 'OT1', action: 'FT_MADE' },
+      { playerId: 'target', timestamp: '2026-01-01T10:03:00Z', period: 2, secondsRemainingInPeriod: 300, action: 'TURNOVER' },
+      { playerId: 'other', timestamp: '2026-01-01T10:04:00Z', period: 4, action: 'STEAL' },
     ],
   }, 'target');
 
@@ -28,10 +28,45 @@ test('slices one player using close margin, late clock, and overtime state', () 
   assert.equal(result.nonClutchSlice.turnovers, 1);
   assert.deepEqual(result.orderedClutchEvents.map(({ period }) => period), [1, 4, 'OT1']);
   assert.deepEqual(result.orderedClutchEvents.map(({ clutchReasons }) => clutchReasons), [
-    ['CLOSE_MARGIN'],
+    ['LATE_CLOCK'],
     ['LATE_CLOCK'],
     ['OVERTIME'],
   ]);
+});
+
+test('processes the simplified payload as one player without per-event IDs or score fields', () => {
+  const payload = {
+    playerId: 'p1',
+    playerName: 'Nuke',
+    stats: { PTS: 5, REB: 0, AST: 1, STL: 0, BLK: 1, TOV: 0 },
+    events: [
+      { period: 'Q1', action: 'PTS_3', points: 3, timestamp: '2026-12-02T21:39:56.094Z', gameClockSeconds: 1 },
+      { period: 'Q1', action: 'PTS_2', points: 2, timestamp: '2026-12-02T21:39:57.805Z', gameClockSeconds: 3 },
+      { period: 'Q1', action: 'AST', points: 0, timestamp: '2026-12-02T21:39:59.067Z', gameClockSeconds: 4 },
+      { period: 'Q1', action: 'BLK', points: 0, timestamp: '2026-12-02T21:50:08.541Z', gameClockSeconds: 581 },
+    ],
+    timestamps: {
+      startedAt: '2026-12-02T21:39:44.455Z',
+      completedAt: '2026-12-02T21:50:08.957Z',
+    },
+  };
+  const result = buildClutchTakeawaysInput(payload);
+
+  assert.equal(result.targetPlayerId, 'p1');
+  assert.equal(result.processedEvents.length, 4);
+  assert.equal(result.clutchSlice.eventCount, 1);
+  assert.equal(result.clutchSlice.points, 0);
+  assert.equal(result.nonClutchSlice.points, 5);
+  assert.equal(result.nonClutchSlice.assists, 1);
+  assert.ok(result.processedEvents.every((event) =>
+    !Object.hasOwn(event, 'playerId')
+    && !Object.hasOwn(event, 'resultingScore')
+    && !Object.hasOwn(event, 'scoreMargin'),
+  ));
+
+  const targetOverride = buildClutchTakeawaysInput(payload, 'p2');
+  assert.equal(targetOverride.targetPlayerId, 'p2');
+  assert.equal(targetOverride.processedEvents.length, 4);
 });
 
 test('uses the final 15 percent of timestamps when game-state fields are absent', () => {
@@ -52,7 +87,6 @@ test('uses the final 15 percent of timestamps when game-state fields are absent'
     period: null,
     secondsRemainingInPeriod: null,
     inferredSecondsRemainingInPeriod: null,
-    scoreMargin: null,
     action: 'FT_MADE',
     points: 1,
     isClutch: true,
@@ -64,7 +98,13 @@ test('handles one event without adding untracked shooting metrics', () => {
   const result = buildClutchTakeawaysInput({
     events: [
       null,
-      { actorId: 'p', timestamp: '2026-01-01T10:00:00Z', action: 'FT_MADE' },
+      {
+        actorId: 'p',
+        timestamp: '2026-01-01T10:00:00Z',
+        scoreMargin: 0,
+        resultingScore: { teamA: 2, teamB: 0 },
+        action: 'FT_MADE',
+      },
     ],
   }, 'p');
 
@@ -73,7 +113,8 @@ test('handles one event without adding untracked shooting metrics', () => {
   assert.equal(Object.hasOwn(result.clutchSlice, 'fga'), false);
   assert.equal(Object.hasOwn(result.clutchSlice, 'fgPct'), false);
   assert.equal(result.processedEvents[0].inferredSecondsRemainingInPeriod, null);
-  assert.equal(result.processedEvents[0].scoreMargin, undefined);
+  assert.equal(Object.hasOwn(result.processedEvents[0], 'scoreMargin'), false);
+  assert.equal(Object.hasOwn(result.processedEvents[0], 'playerId'), false);
   assert.deepEqual(result.processedEvents[0].clutchReasons, ['LATE_WINDOW_FALLBACK']);
 });
 
@@ -85,7 +126,6 @@ test('recognizes numeric overtime periods supplied as strings', () => {
         playerId: 'p',
         timestamp: '2026-01-01T10:01:00Z',
         period: '4',
-        scoreMargin: 10,
         secondsRemainingInPeriod: 300,
         action: 'ASSIST',
       },
@@ -100,11 +140,11 @@ test('recognizes numeric overtime periods supplied as strings', () => {
 test('summarizes only tracked event action counts, not untracked metrics', () => {
   const result = buildClutchTakeawaysInput({
     events: [
-      { playerId: 'p', scoreMargin: 0, action: 'PTS_3' },
-      { playerId: 'p', scoreMargin: 0, action: 'PTS_2' },
-      { playerId: 'p', scoreMargin: 0, action: 'TO' },
-      { playerId: 'p', scoreMargin: 0, action: 'AST' },
-      { playerId: 'p', scoreMargin: 0, action: 'STL' },
+      { playerId: 'p', period: 'OT1', action: 'PTS_3' },
+      { playerId: 'p', period: 'OT1', action: 'PTS_2' },
+      { playerId: 'p', period: 'OT1', action: 'TO' },
+      { playerId: 'p', period: 'OT1', action: 'AST' },
+      { playerId: 'p', period: 'OT1', action: 'STL' },
     ],
   }, 'p');
 
@@ -133,13 +173,12 @@ test('interprets ScoreKings stat actions and elapsed game clock fields', () => {
       {
         playerId: 'p',
         timestamp: '2026-01-01T10:00:01Z',
-        period: 'Q1',
-        scoreMargin: 0,
+        period: 'OT1',
         action: 'PTS_3',
       },
-      { playerId: 'p', scoreMargin: 0, action: 'AST' },
-      { playerId: 'p', scoreMargin: 0, action: 'STL' },
-      { playerId: 'p', scoreMargin: 0, action: 'TO' },
+      { playerId: 'p', period: 'OT1', action: 'AST' },
+      { playerId: 'p', period: 'OT1', action: 'STL' },
+      { playerId: 'p', period: 'OT1', action: 'TO' },
     ],
   }, 'p');
 
@@ -274,6 +313,43 @@ test('generates three named takeaways with a concise tracked-play prompt', async
   assert.equal(takeaways.leverageAngle, null);
   assert.match(requestBody.messages[0].content, /Use trackedPlayContext for logged action counts/);
   assert.match(requestBody.messages[0].content, /Do not discuss untracked shooting statistics/);
+});
+
+test('rejects unsupported numbers, percentages, and game-outcome claims', async () => {
+  const input = {
+    playerId: 'p1',
+    stats: { PTS: 3, REB: 0, AST: 0, STL: 0, BLK: 0, TOV: 0 },
+    clutchSlice: { eventCount: 1, points: 3, turnovers: 0, assists: 0, steals: 0 },
+    nonClutchSlice: { eventCount: 0, points: 0, turnovers: 0, assists: 0, steals: 0 },
+    orderedClutchEvents: [{ action: 'PTS_3', points: 3 }],
+  };
+  const unsupportedClaims = [
+    ['clutchProduction', '99 points were recorded.'],
+    ['trackedPlayContext', 'Three assists were logged.'],
+    ['trackedPlayContext', 'The player shot 50% from the field.'],
+    ['leverageAngle', 'The team won the game.'],
+  ];
+
+  for (const [field, claim] of unsupportedClaims) {
+    const takeaways = {
+      clutchProduction: null,
+      trackedPlayContext: null,
+      leverageAngle: null,
+      [field]: claim,
+    };
+    await assert.rejects(
+      generateClutchTakeaways(input, {
+        apiKey: 'test-key',
+        fetchImplementation: async () => ({
+          ok: true,
+          json: async () => ({
+            choices: [{ message: { content: JSON.stringify(takeaways) } }],
+          }),
+        }),
+      }),
+      /unsupported|not supported/,
+    );
+  }
 });
 
 test('returns concise tracked-event takeaways without calling the model for an empty clutch slice', async () => {

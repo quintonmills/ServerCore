@@ -65,7 +65,44 @@ Application and HTTP request logs are newline-delimited JSON. Each request recei
 
 ### Finalize a game
 
-`POST /api/games/finalize` accepts JSON. The frontend-provided `gameId` is stored and returned unchanged; quarter, clock, and game date are not required. Provide a unique `idempotencyKey` for each game session and reuse it for retries. If omitted, `gameId` is used as the key, so it must be unique for that session.
+`POST /api/games/finalize` accepts the lean single-player NIL payload below or the legacy full-game payload. The lean contract does not require a `gameId`, `idempotencyKey`, team data, or an `analysisMode`; the server generates internal persistence identifiers. Event records belong to the top-level player and must not include per-event player IDs, score margins, or resulting scores.
+
+```json
+{
+  "playerId": "p1",
+  "playerName": "Nuke",
+  "stats": {
+    "PTS": 5,
+    "REB": 0,
+    "AST": 1,
+    "STL": 0,
+    "BLK": 1,
+    "TOV": 0
+  },
+  "events": [
+    {
+      "period": "Q1",
+      "action": "PTS_3",
+      "points": 3,
+      "timestamp": "2026-12-02T21:39:56.094Z",
+      "gameClockSeconds": 1
+    },
+    {
+      "period": "Q1",
+      "action": "BLK",
+      "points": 0,
+      "timestamp": "2026-12-02T21:50:08.541Z",
+      "gameClockSeconds": 581
+    }
+  ],
+  "timestamps": {
+    "startedAt": "2026-12-02T21:39:44.455Z",
+    "completedAt": "2026-12-02T21:50:08.957Z"
+  }
+}
+```
+
+The legacy full-game form remains available for multi-player requests and flyer generation:
 
 ```json
 {
@@ -108,9 +145,9 @@ Application and HTTP request logs are newline-delimited JSON. Each request recei
 }
 ```
 
-For NIL analysis, `analysisMode` must be `nil_agent_outreach`. The `players` array contains stats only; no player photos or team logos are collected by the current client or stored in MongoDB. The full five-player lineup and box score are supported. For backward compatibility, legacy requests without `analysisMode` may still include image inputs to generate flyer graphics, but uploaded image data and image-generation settings are not persisted. `topPerformer` remains an optional boolean accepted for legacy flyer selection. Older clients may submit `boxScore`; its stats are merged into the matching player and no separate box-score field is stored. Stats can use uppercase or lowercase keys. `events` is an optional array of play-by-play objects; the typed fields are `period`, `playerId`, `action`, `timestamp`, and `resultingScore`. Existing event properties are retained for older clients. `metadata` optionally stores `testMode` and `verifiedForLicensing` booleans. `teamId` values identify corresponding Team and Player records. The team name and roster are stored under `gameData`; lifecycle dates are stored under `timestamps`. In MongoDB, the team is stored at `gameData.teamName`, and `gameData.players` is keyed by player name. Each player entry contains that player's jersey and stats; `firstName` and `lastName` are not stored separately. Each event is keyed by its action exactly as submitted—for example, `gameData.events.PTS_2` contains the event object. Repeated actions get numbered suffixes. The API continues to accept and return `players` and `events` as arrays. The API limits the complete stored game payload to 14 MB to stay safely below MongoDB's 16 MB document limit. Legacy two-team request payloads are still accepted and normalized to the single-team document shape. The saved `gameId` is a readable location-and-timestamp identifier; `idempotencyKey` remains the unique key used to safely retry finalization.
+For legacy NIL analysis, set `analysisMode` to `nil_agent_outreach`; the full five-player lineup is supported. The lean form always analyzes its one top-level player. Legacy requests without `analysisMode` may still include image inputs to generate flyer graphics, but uploaded image data and image-generation settings are not persisted. `topPerformer` remains an optional boolean for legacy flyer selection. Older clients may submit `boxScore`; its stats are merged into the matching player and no separate box-score field is stored. Stats can use uppercase or lowercase keys. Legacy event properties remain accepted for older clients, but they are not used as takeaway evidence for team outcomes or score margins. `metadata` optionally stores `testMode` and `verifiedForLicensing` booleans. `teamId` values identify corresponding Team and Player records. When team data is supplied, the team name and roster are stored under `gameData`; lifecycle dates are stored under `timestamps`. In MongoDB, `gameData.players` is keyed by player name, and each player entry contains that player's stats. Events are stored as an array in API responses and keyed by action in MongoDB; repeated actions get numbered suffixes. The API limits the complete stored game payload to 14 MB to stay safely below MongoDB's 16 MB document limit. Legacy two-team requests remain accepted.
 
-To request NIL agent outreach analysis, set `analysisMode` to `nil_agent_outreach`. The request includes every player's stats and the event history, with no image data. The API builds a separate evidence-based input for each roster player using their stats, game details, event actions, and clutch context, then returns one result per player with exactly three takeaway fields: `clutchProduction`, `trackedPlayContext`, and `leverageAngle`. The tracked-play-context field is limited to recorded actions, counts, and timestamp/game-state details; unsupported angles are `null`. This mode does not generate flyer graphics. Omitting `analysisMode` keeps the legacy graphics behavior.
+The lean form and legacy NIL mode return one result per analyzed player with exactly three takeaway fields: `clutchProduction`, `trackedPlayContext`, and `leverageAngle`. The clutch slicer uses period, clock/elapsed fields, and timestamps; it does not infer clutch status from score margins or team outcomes. The generator and response validator reject unsupported numeric, percentage, and game-outcome claims. Unsupported angles are returned as `null`. NIL mode does not generate flyer graphics. Omitting `analysisMode` from a legacy full-game payload keeps the legacy graphics behavior.
 
 Example response in takeaway mode:
 

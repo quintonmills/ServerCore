@@ -122,6 +122,25 @@ test('game schema stores an optional idempotency key', () => {
   ), false);
 });
 
+test('game schema accepts player-only takeaway records without team data', () => {
+  const game = new Game({
+    gameId: 'player-only-takeaway',
+    location: 'game',
+    timestamps: { createdAt: new Date(), updatedAt: new Date() },
+    gameData: {
+      players: {
+        Nuke: { id: 'p1', name: 'Nuke', PTS: 5, REB: 0, AST: 1, STL: 0, BLK: 1, TOV: 0 },
+      },
+      events: {
+        PTS_3: { period: 'Q1', action: 'PTS_3', points: 3, gameClockSeconds: 1 },
+      },
+    },
+  });
+
+  assert.equal(game.validateSync(), undefined);
+  assert.equal(game.gameData.teamName, undefined);
+});
+
 test('game schema stores player stats, play-by-play events, and generated media', () => {
   const game = new Game({
     gameId: 'game-102',

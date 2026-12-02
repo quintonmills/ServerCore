@@ -188,6 +188,78 @@ test('finalize returns three takeaways for every player without generating graph
   });
 });
 
+test('finalize accepts a lean single-player payload without external game IDs or event IDs', async () => {
+  const leanPayload = {
+    playerId: 'p1',
+    playerName: 'Nuke',
+    stats: { PTS: 5, REB: 0, AST: 1, STL: 0, BLK: 1, TOV: 0 },
+    events: [
+      { period: 'Q1', action: 'PTS_3', points: 3, timestamp: '2026-12-02T21:39:56.094Z', gameClockSeconds: 1 },
+      { period: 'Q1', action: 'PTS_2', points: 2, timestamp: '2026-12-02T21:39:57.805Z', gameClockSeconds: 3 },
+      { period: 'Q1', action: 'AST', points: 0, timestamp: '2026-12-02T21:39:59.067Z', gameClockSeconds: 4 },
+      { period: 'Q1', action: 'BLK', points: 0, timestamp: '2026-12-02T21:50:08.541Z', gameClockSeconds: 581 },
+    ],
+    timestamps: {
+      startedAt: '2026-12-02T21:39:44.455Z',
+      completedAt: '2026-12-02T21:50:08.957Z',
+    },
+  };
+  let receivedInput;
+  let saveFilter;
+  let savedPayload;
+  const app = createTestApp({
+    GameModel: {
+      async findOneAndUpdate(filter, update) {
+        saveFilter = filter;
+        savedPayload = update.$set;
+        return applyGameUpdate(null, update);
+      },
+    },
+    clutchTakeawayGenerator: async (input) => {
+      receivedInput = input;
+      return {
+        clutchProduction: 'One late block was logged.',
+        trackedPlayContext: 'Five points and one assist were recorded.',
+        leverageAngle: null,
+      };
+    },
+  });
+
+  await withServer(app, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/games/finalize`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(leanPayload),
+    });
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(body.takeaways.map(({ playerId, playerName }) => [playerId, playerName]), [
+      ['p1', 'Nuke'],
+    ]);
+    assert.equal(receivedInput.targetPlayerId, 'p1');
+    assert.deepEqual(receivedInput.stats, leanPayload.stats);
+    assert.deepEqual(receivedInput.clutchSlice, {
+      eventCount: 1,
+      points: 0,
+      turnovers: 0,
+      assists: 0,
+      steals: 0,
+    });
+    assert.equal(receivedInput.nonClutchSlice.points, 5);
+    assert.ok(receivedInput.processedEvents.every((event) =>
+      !Object.hasOwn(event, 'playerId')
+      && !Object.hasOwn(event, 'resultingScore')
+      && !Object.hasOwn(event, 'scoreMargin'),
+    ));
+    assert.ok(saveFilter.idempotencyKey);
+    assert.equal(saveFilter.idempotencyKey, savedPayload.idempotencyKey);
+    assert.match(saveFilter.idempotencyKey, /^p1-/);
+    assert.equal(savedPayload.gameData.teamName, undefined);
+    assert.equal(savedPayload.gameData.players.Nuke.PTS, 5);
+  });
+});
+
 test('finalize stores a readable game ID and returns generated graphics', async () => {
   let savedPayload;
   let savedGame;

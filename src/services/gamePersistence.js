@@ -129,7 +129,7 @@ export async function updateCareerStats(PlayerModel, players) {
 }
 
 export async function updateTeams(TeamModel, team) {
-  if (!team.teamId) return;
+  if (!team?.teamId) return;
   await TeamModel.findOneAndUpdate(
     { teamId: team.teamId },
     { $set: { name: team.name }, $unset: { logoUrl: '' } },

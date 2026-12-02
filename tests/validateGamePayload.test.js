@@ -23,6 +23,54 @@ const validPayload = {
   ],
 };
 
+const singlePlayerTakeawayPayload = {
+  playerId: 'p1',
+  playerName: 'Nuke',
+  stats: { PTS: 5, REB: 0, AST: 1, STL: 0, BLK: 1, TOV: 0 },
+  events: [{
+    period: 'Q1',
+    action: 'PTS_3',
+    points: 3,
+    timestamp: '2026-12-02T21:39:56.094Z',
+    gameClockSeconds: 1,
+  }],
+  timestamps: {
+    startedAt: '2026-12-02T21:39:44.455Z',
+    completedAt: '2026-12-02T21:50:08.957Z',
+  },
+};
+
+test('accepts a single-player takeaway payload without game, team, or event IDs', () => {
+  assert.deepEqual(validateGamePayload(singlePlayerTakeawayPayload), []);
+});
+
+test('rejects removed identifiers and outcome fields in the single-player contract', () => {
+  const payload = structuredClone(singlePlayerTakeawayPayload);
+  payload.gameId = 'game-101';
+  payload.idempotencyKey = 'finalize-game-101';
+  payload.teamName = 'Red Team';
+  payload.events[0].playerId = 'p1';
+  payload.events[0].resultingScore = { teamA: 3, teamB: 0 };
+  payload.events[0].scoreMargin = 3;
+
+  const errors = validateGamePayload(payload);
+  assert.ok(errors.some((error) => error.includes('gameId is not allowed')));
+  assert.ok(errors.some((error) => error.includes('idempotencyKey is not allowed')));
+  assert.ok(errors.some((error) => error.includes('teamName is not allowed')));
+  assert.ok(errors.some((error) => error.includes('events[0].playerId is not allowed')));
+  assert.ok(errors.some((error) => error.includes('events[0].resultingScore is not allowed')));
+  assert.ok(errors.some((error) => error.includes('events[0].scoreMargin is not allowed')));
+});
+
+test('rejects event point values that do not match the recorded action', () => {
+  const payload = structuredClone(singlePlayerTakeawayPayload);
+  payload.events[0].points = 2;
+
+  assert.ok(validateGamePayload(payload).some((error) =>
+    error.includes('events[0].points must match the value for events[0].action'),
+  ));
+});
+
 test('accepts the frontend game-finalization payload without quarter, clock, or date', () => {
   assert.deepEqual(validateGamePayload(validPayload), []);
 });

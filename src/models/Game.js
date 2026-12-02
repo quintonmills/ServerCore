@@ -42,7 +42,7 @@ const gameSchema = new mongoose.Schema(
       updatedAt: { type: Date, required: true },
     },
     gameData: {
-      teamName: { type: String, required: true, maxlength: 200 },
+      teamName: { type: String, maxlength: 200 },
       players: { type: mongoose.Schema.Types.Mixed, required: true },
       events: { type: Map, of: playByPlayEventSchema, default: () => new Map() },
     },
