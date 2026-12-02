@@ -146,7 +146,7 @@ test('finalize returns three takeaways for every player without generating graph
       receivedInputs.push(input);
       return {
         clutchProduction: `Recorded ${input.clutchSlice.points} clutch points.`,
-        efficiencyAndDecisionMaking: null,
+        trackedPlayContext: null,
         leverageAngle: 'Supports a focused NIL discussion.',
       };
     },
@@ -180,7 +180,7 @@ test('finalize returns three takeaways for every player without generating graph
       'playerId',
       'playerName',
       'clutchProduction',
-      'efficiencyAndDecisionMaking',
+      'trackedPlayContext',
       'leverageAngle',
     ]);
     assert.deepEqual(body.game.media.generatedMedia, []);

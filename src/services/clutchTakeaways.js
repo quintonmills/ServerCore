@@ -1,6 +1,6 @@
 const takeawayFields = [
   'clutchProduction',
-  'efficiencyAndDecisionMaking',
+  'trackedPlayContext',
   'leverageAngle',
 ];
 const takeawayModel = 'gpt-4o-mini';
@@ -489,9 +489,7 @@ function validateTakeaways(value, input) {
       /%|\b(?:fg|field[-\s]?goal|shooting|percent(?:age)?|efficien(?:cy|t|tly)|effectiv(?:e|ely|eness)|makes?|attempts?|miss(?:es|ed|ing)?)\b/i
         .test(takeaway)
     ) {
-      throw new Error(
-        `The ${field} takeaway contains an unsupported shooting or efficiency claim.`,
-      );
+      throw new Error(`The ${field} takeaway contains an unsupported shooting-result claim.`);
     }
     const numbers = takeaway.match(/-?\d+(?:\.\d+)?/g) || [];
     for (const number of numbers) {
@@ -546,8 +544,8 @@ export async function generateClutchTakeaways(input, {
           role: 'system',
           content: [
             'Write three concise NIL agent outreach or scouting takeaways based strictly on verified event actions, summary counts, and game context in the supplied JSON.',
-            'Use clutchProduction for supported production in late-game, overtime, close-margin, or late-window events. For the required efficiencyAndDecisionMaking field, describe only directly tracked points, turnovers, assists, steals, other supplied play actions, and period/clock/margin context; do not claim efficiency, effectiveness, or decision quality. Use leverageAngle only for a restrained positioning angle that follows directly from those verified facts.',
-            'Never mention FG or field-goal percentage, any percentage, shooting, efficiency, effectiveness, makes, attempts, or misses. These are not supported by the tracked event data.',
+            'Use clutchProduction for supported production in late-game, overtime, close-margin, or late-window events. For trackedPlayContext, describe only recorded event actions and counts plus their timestamp, period, clock, and margin context. Make no claims about untracked shot outcomes, shooting performance, or decision quality. Use leverageAngle only for a restrained positioning angle that follows directly from those verified facts.',
+            'Do not mention percentages or describe shot attempts, field-goal results, or shooting performance; these are not available in the tracked event data.',
             'Rely directly on supplied counts, periods, clock values, score margins, timestamps, and event actions. Do not infer opponents, game outcomes, causes, rankings, momentum, or unrecorded metrics. Return JSON null for any takeaway that cannot be directly supported; never return the word "null" as a string.',
             'Do not add a heading, introduction, or fields beyond the required JSON schema.',
           ].join(' '),
@@ -608,8 +606,8 @@ export function buildAgentOutreachDraft({ player, game, takeaways }) {
       takeaways?.clutchProduction,
       'No clutch-window events logged.',
     )}`,
-    `Verified actions & context: ${formatTakeaway(
-      takeaways?.efficiencyAndDecisionMaking,
+    `Tracked play context: ${formatTakeaway(
+      takeaways?.trackedPlayContext,
       'Not enough verified data for this angle.',
     )}`,
     `NIL/scouting angle: ${formatTakeaway(

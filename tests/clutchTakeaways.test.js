@@ -97,7 +97,7 @@ test('recognizes numeric overtime periods supplied as strings', () => {
   assert.equal(result.nonClutchSlice.assists, 1);
 });
 
-test('summarizes only tracked event action counts, not shooting efficiency', () => {
+test('summarizes only tracked event action counts, not untracked metrics', () => {
   const result = buildClutchTakeawaysInput({
     events: [
       { playerId: 'p', scoreMargin: 0, action: 'PTS_3' },
@@ -251,7 +251,7 @@ test('generates exactly three grounded takeaways and rejects invented numeric cl
           message: {
             content: JSON.stringify({
               clutchProduction: '3 points across 2 clutch events.',
-              efficiencyAndDecisionMaking: 'Tracked actions include PTS_3 and STEAL.',
+              trackedPlayContext: 'Tracked actions include PTS_3 and STEAL.',
               leverageAngle: 'null',
             }),
           },
@@ -266,14 +266,14 @@ test('generates exactly three grounded takeaways and rejects invented numeric cl
   });
   assert.deepEqual(Object.keys(takeaways), [
     'clutchProduction',
-    'efficiencyAndDecisionMaking',
+    'trackedPlayContext',
     'leverageAngle',
   ]);
   assert.equal(requestBody.temperature, 0);
   assert.equal(requestBody.response_format.json_schema.strict, true);
   assert.equal(takeaways.leverageAngle, null);
-  assert.match(requestBody.messages[0].content, /Never mention FG or field-goal percentage/);
-  assert.match(requestBody.messages[0].content, /do not claim efficiency, effectiveness, or decision quality/);
+  assert.match(requestBody.messages[0].content, /For trackedPlayContext, describe only recorded event actions and counts/);
+  assert.match(requestBody.messages[0].content, /Do not mention percentages or describe shot attempts/);
 
   await assert.rejects(
     generateClutchTakeaways(input, {
@@ -285,7 +285,7 @@ test('generates exactly three grounded takeaways and rejects invented numeric cl
             message: {
               content: JSON.stringify({
                 clutchProduction: '4 points.',
-                efficiencyAndDecisionMaking: null,
+                trackedPlayContext: null,
                 leverageAngle: null,
               }),
             },
@@ -296,7 +296,7 @@ test('generates exactly three grounded takeaways and rejects invented numeric cl
     /number not present in the input/,
   );
 
-  for (const unsupportedClaim of ['50% shooting efficiency.', 'An efficient late-game showing.']) {
+  for (const unsupportedClaim of ['50% shooting.', 'Shooting appeared effective.']) {
     await assert.rejects(
       generateClutchTakeaways(input, {
         apiKey: 'test-key',
@@ -307,7 +307,7 @@ test('generates exactly three grounded takeaways and rejects invented numeric cl
               message: {
                 content: JSON.stringify({
                   clutchProduction: null,
-                  efficiencyAndDecisionMaking: unsupportedClaim,
+                  trackedPlayContext: unsupportedClaim,
                   leverageAngle: null,
                 }),
               },
@@ -315,7 +315,7 @@ test('generates exactly three grounded takeaways and rejects invented numeric cl
           }),
         }),
       }),
-      /unsupported shooting or efficiency claim/,
+      /unsupported shooting-result claim/,
     );
   }
 });
@@ -329,7 +329,7 @@ test('builds a preview draft with game details and never sends it', () => {
     },
     takeaways: {
       clutchProduction: null,
-      efficiencyAndDecisionMaking: '  ',
+      trackedPlayContext: '  ',
       leverageAngle: 'null',
     },
   });
@@ -337,7 +337,7 @@ test('builds a preview draft with game details and never sends it', () => {
   assert.match(draft.subject, /Jordan Example/);
   assert.match(draft.textBody, /North Arena on 2026-01-02/);
   assert.match(draft.textBody, /Clutch production: No clutch-window events logged/);
-  assert.match(draft.textBody, /Verified actions & context: Not enough verified data for this angle/);
+  assert.match(draft.textBody, /Tracked play context: Not enough verified data for this angle/);
   assert.match(draft.textBody, /NIL\/scouting angle: Not enough verified data for this angle/);
   assert.doesNotMatch(draft.textBody, /\bnull\b/i);
   assert.deepEqual(draft.metadata, {
