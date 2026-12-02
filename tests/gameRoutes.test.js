@@ -111,6 +111,82 @@ async function withServer(app, run) {
   }
 }
 
+test('finalize returns three takeaways for every player without generating graphics', async () => {
+  const receivedInputs = [];
+  let savedGame;
+  const takeawayPayload = {
+    ...payload,
+    analysisMode: 'nil_agent_outreach',
+    teamLogo: undefined,
+    players: payload.players.map(({ photos, ...player }) => player).concat({
+      ...payload.players[0],
+      id: 'p2',
+      name: 'Jordan',
+      photos: undefined,
+    }),
+    events: [
+      { ...payload.events[0], action: 'PTS_2', gameClockSeconds: 700 },
+      {
+        ...payload.events[0],
+        playerId: 'p2',
+        action: 'PTS_3',
+        gameClockSeconds: 710,
+      },
+    ],
+  };
+  const app = createTestApp({
+    GameModel: {
+      async findOneAndUpdate(_filter, update) {
+        savedGame = { ...update.$set, _id: 'takeaway-game' };
+        return savedGame;
+      },
+    },
+    clutchTakeawayGenerator: async (input) => {
+      receivedInputs.push(input);
+      return {
+        clutchProduction: `Recorded ${input.clutchSlice.points} clutch points.`,
+        efficiencyAndDecisionMaking: null,
+        leverageAngle: 'Supports a focused NIL discussion.',
+      };
+    },
+    flyerGenerator: async () => {
+      assert.fail('Takeaway finalization must not generate graphics');
+    },
+  });
+
+  await withServer(app, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/games/finalize`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(takeawayPayload),
+    });
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(receivedInputs.map(({ targetPlayerId }) => targetPlayerId), ['p1', 'p2']);
+    assert.deepEqual(receivedInputs.map(({ clutchSlice }) => clutchSlice.points), [2, 3]);
+    assert.deepEqual(receivedInputs.map(({ player }) => [player.id, player.pts]), [
+      ['p1', 14],
+      ['p2', 14],
+    ]);
+    assert.equal(receivedInputs[0].game.location, payload.location);
+    assert.equal('photos' in receivedInputs[0].player, false);
+    assert.deepEqual(body.takeaways.map(({ playerId, playerName }) => [playerId, playerName]), [
+      ['p1', 'Marcus'],
+      ['p2', 'Jordan'],
+    ]);
+    assert.deepEqual(Object.keys(body.takeaways[0]), [
+      'playerId',
+      'playerName',
+      'clutchProduction',
+      'efficiencyAndDecisionMaking',
+      'leverageAngle',
+    ]);
+    assert.deepEqual(body.game.media.generatedMedia, []);
+    assert.equal(savedGame.gameData.players.Marcus.PTS, 14);
+  });
+});
+
 test('finalize stores a readable game ID and returns generated graphics', async () => {
   let savedPayload;
   let savedGame;

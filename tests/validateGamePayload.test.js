@@ -86,14 +86,22 @@ test('validates structured play-by-play events and licensing metadata', () => {
     timestamp: '2026-10-26T12:00:00.000Z',
     resultingScore: { teamA: 2, teamB: 0 },
   }];
-  payload.metadata = { testMode: false, verifiedForLicensing: true };
+  payload.metadata = {
+    testMode: false,
+    verifiedForLicensing: true,
+    quarter: 'Q4',
+    timerSeconds: 540,
+    periodDurationSeconds: 600,
+  };
   assert.deepEqual(validateGamePayload(payload), []);
 
   payload.events[0].resultingScore.teamA = -1;
   payload.metadata.verifiedForLicensing = 'yes';
+  payload.metadata.timerSeconds = 'running';
   const errors = validateGamePayload(payload);
   assert.ok(errors.some((error) => error.includes('resultingScore.teamA')));
   assert.ok(errors.some((error) => error.includes('metadata.verifiedForLicensing')));
+  assert.ok(errors.some((error) => error.includes('metadata.timerSeconds')));
 
   payload.status = 'CANCELLED';
   assert.ok(validateGamePayload(payload).some((error) => error.includes('status must be')));

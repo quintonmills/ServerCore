@@ -4,6 +4,10 @@ import { validateGamePayload } from '../utils/validateGamePayload.js';
 import logger, { serializeError } from '../logger.js';
 import { createGamePayload, getPlayerImages } from '../services/gamePayload.js';
 import {
+  buildClutchTakeawaysInput,
+  generateClutchTakeaways as createClutchTakeaways,
+} from '../services/clutchTakeaways.js';
+import {
   omitStoredImages,
   saveFinalizedGame,
   saveGeneratedMedia,
@@ -71,11 +75,29 @@ async function cleanupGeneratedGraphics(generated, requestId) {
   });
 }
 
+async function updateSavedGameRecords({ TeamModel, PlayerModel, team, canonicalPlayers, requestId }) {
+  const warnings = [];
+  try {
+    await updateTeams(TeamModel, team);
+  } catch (error) {
+    logWarning(error, requestId, 'Failed to update team records after saving a game');
+    warnings.push('The game was saved, but team records could not be updated.');
+  }
+  try {
+    await updateCareerStats(PlayerModel, canonicalPlayers);
+  } catch (error) {
+    logWarning(error, requestId, 'Failed to update player career stats after saving a game');
+    warnings.push('The game was saved, but player career stats could not be updated.');
+  }
+  return warnings;
+}
+
 export function createGameController({
   GameModel,
   PlayerModel,
   TeamModel,
   generateFlyer,
+  generateClutchTakeaways = createClutchTakeaways,
   publicBaseUrl,
 }) {
   return async function finalizeGame(request, response, next) {
@@ -102,24 +124,68 @@ export function createGameController({
     } = createGamePayload(request.body);
     const generated = [];
 
+    if (request.body.analysisMode === 'nil_agent_outreach') {
+      try {
+        const takeaways = await Promise.all(canonicalPlayers.map(async (player) => {
+          const generatedTakeaways = await generateClutchTakeaways({
+            ...buildClutchTakeawaysInput(request.body, player.id),
+            game: {
+              location: request.body.location,
+              startedAt: request.body.startedAt,
+              completedAt: request.body.completedAt,
+              teamName: team?.name,
+            },
+            player: {
+              id: player.id,
+              name: player.name,
+              team: player.team,
+              jersey: player.jersey,
+              pts: player.pts,
+              reb: player.reb,
+              ast: player.ast,
+              stl: player.stl,
+              blk: player.blk,
+              to: player.to,
+            },
+          });
+          return {
+            playerId: player.id,
+            playerName: player.name,
+            ...generatedTakeaways,
+          };
+        }));
+        const finalizedGame = await saveFinalizedGame(GameModel, gamePayload);
+        if (!finalizedGame) throw new Error('The finalized game could not be saved');
+        const warnings = await updateSavedGameRecords({
+          TeamModel,
+          PlayerModel,
+          team,
+          canonicalPlayers,
+          requestId: request.id,
+        });
+        response.status(200).json({
+          game: omitStoredImages(finalizedGame),
+          takeaways,
+          ...(warnings.length > 0 ? { warnings: [...new Set(warnings)] } : {}),
+        });
+      } catch (error) {
+        next(error);
+      }
+      return;
+    }
+
     try {
       await validateFlyerImages(players, playerInputs, team);
 
       let finalizedGame = await saveFinalizedGame(GameModel, gamePayload);
       if (!finalizedGame) throw new Error('The finalized game could not be saved');
-      const warnings = [];
-      try {
-        await updateTeams(TeamModel, team);
-      } catch (error) {
-        logWarning(error, request.id, 'Failed to update team records after saving a game');
-        warnings.push('The game was saved, but team records could not be updated.');
-      }
-      try {
-        await updateCareerStats(PlayerModel, canonicalPlayers);
-      } catch (error) {
-        logWarning(error, request.id, 'Failed to update player career stats after saving a game');
-        warnings.push('The game was saved, but player career stats could not be updated.');
-      }
+      const warnings = await updateSavedGameRecords({
+        TeamModel,
+        PlayerModel,
+        team,
+        canonicalPlayers,
+        requestId: request.id,
+      });
 
       const generationResults = await generatePlayerGraphics({
         generateFlyer,

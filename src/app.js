@@ -9,6 +9,7 @@ import Team from './models/Team.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { requestLogger } from './middleware/requestLogger.js';
 import { generateFlyer } from './services/generateFlyer.js';
+import { generateClutchTakeaways } from './services/clutchTakeaways.js';
 import { createGameRouter } from './routes/gameRoutes.js';
 
 const outputDirectory = fileURLToPath(new URL('../output/', import.meta.url));
@@ -18,6 +19,7 @@ export function createApp({
   PlayerModel = Player,
   TeamModel = Team,
   flyerGenerator = generateFlyer,
+  clutchTakeawayGenerator = generateClutchTakeaways,
   corsOrigin = process.env.CORS_ORIGIN || '*',
   publicBaseUrl = process.env.PUBLIC_BASE_URL || `http://localhost:${process.env.PORT || 5000}`,
 } = {}) {
@@ -55,6 +57,7 @@ export function createApp({
       PlayerModel,
       TeamModel,
       generateFlyer: flyerGenerator,
+      generateClutchTakeaways: clutchTakeawayGenerator,
       publicBaseUrl,
     }),
   );

@@ -1,6 +1,6 @@
 # ScoreKings Server Core
 
-Express API for saving finalized ScoreKings basketball games in MongoDB and rendering shareable player stat cards.
+Express API for saving finalized ScoreKings basketball games in MongoDB, rendering shareable player stat cards, and generating NIL outreach takeaways.
 
 ## Requirements
 
@@ -27,7 +27,7 @@ Set the values in `.env`:
 | `MONGODB_URI` | Legacy alias for `MONGO_URI` | Unset |
 | `CORS_ORIGIN` | Allowed browser origin | `*` if unset |
 | `PUBLIC_BASE_URL` | Base URL used in returned graphic links | `http://localhost:<PORT>` |
-| `OPENAI_API_KEY` | API key used to generate player portraits with OpenAI | Required for flyer generation |
+| `OPENAI_API_KEY` | API key used for OpenAI generation | Required for flyer or takeaway generation |
 | `OPENAI_IMAGE_MODEL` | OpenAI image-edit model | `gpt-image-2.5-sunburst` |
 | `FLYER_STYLE_REFERENCE_PATH` | Optional path to a PNG, JPEG, or WebP flyer style reference | Bundled `assets/flyer-style-reference.png` |
 
@@ -119,9 +119,27 @@ Application and HTTP request logs are newline-delimited JSON. Each request recei
 }
 ```
 
-The `players` array can include the full five-player lineup, with each player carrying their own stats and optional one to three `photos`. Supply the single team name as `teamName`, with optional `teamId`, `teamLogo`, and `teamLogoUrl` fields; a separate opponent is not required. Supply PNG, JPEG, or WebP image data URLs, each no larger than 5 MB. The API saves stats for every player, but generates graphics only for the up to five highest-ranked impressive stat lines that also have one to three photos and a team logo. Rec-league thresholds are adjusted for 40-minute running-clock games: Tier 2 starts at 12+ points, 6+ assists, or a double-double in points/rebounds/assists; Tier 3 starts at 18+ points or `topPerformer: true`. Players are ranked by points, rebounds, then assists. Generation requests run in parallel. Missing graphic assets do not prevent the game and its stats from being persisted. The existing singular `photo` field remains accepted for older clients. `topPerformer` is an optional boolean on a player; setting it to `true` selects the top visual tier and qualifies the player for a graphic. Older clients may still submit `boxScore`; its stats are merged into the matching player and no separate box-score field is stored. Stats can use uppercase or lowercase keys. `events` is an optional array of play-by-play objects; the typed fields are `period`, `playerId`, `action`, `timestamp`, and `resultingScore`. Existing event properties are retained for older clients. `metadata` optionally stores `testMode` and `verifiedForLicensing` booleans. `teamId` values identify corresponding Team and Player records. `imageGeneration` is optional: `prompt` adds compatible art direction, `size` accepts `1024x1024`, `1024x1536`, `1536x1024`, or `auto`, and `quality` accepts `low`, `medium`, `high`, or `auto`. Defaults are `1024x1536` and `high`. Uploaded player photos, the team logo, and image-generation settings are saved under `media`; the team name, players, and events are stored under `gameData`; lifecycle dates are stored under `timestamps`. In MongoDB, the team is stored at `gameData.teamName`, the logo under `media.team`, and `gameData.players` is keyed by player name. Each player entry contains that player's jersey and stats; `firstName` and `lastName` are not stored separately. Each event is keyed by its action exactly as submitted—for example, `gameData.events.PTS_2` contains the event object. Repeated actions get numbered suffixes. The API continues to accept and return `players` and `events` as arrays. The API limits the complete stored game payload to 14 MB to stay safely below MongoDB's 16 MB document limit. Image data is omitted from the response to keep it small. Older two-team request payloads are still accepted during migration, but are normalized to the single-team document shape. The saved `gameId` is a readable location-and-timestamp identifier; `idempotencyKey` remains the unique key used to safely retry finalization.
+The `players` array can include the full five-player lineup, with each player carrying their own stats and optional one to three `photos`. Supply the single team name as `teamName`, with optional `teamId`, `teamLogo`, and `teamLogoUrl` fields; a separate opponent is not required. Supply PNG, JPEG, or WebP image data URLs, each no larger than 5 MB. For requests without `analysisMode`, the API saves stats for every player and generates graphics only for the up to five highest-ranked impressive stat lines that also have one to three photos and a team logo. Rec-league thresholds are adjusted for 40-minute running-clock games: Tier 2 starts at 12+ points, 6+ assists, or a double-double in points/rebounds/assists; Tier 3 starts at 18+ points or `topPerformer: true`. Players are ranked by points, rebounds, then assists. Generation requests run in parallel. Missing graphic assets do not prevent the game and its stats from being persisted. The existing singular `photo` field remains accepted for older clients. `topPerformer` is an optional boolean on a player; setting it to `true` selects the top visual tier and qualifies the player for a graphic. Older clients may still submit `boxScore`; its stats are merged into the matching player and no separate box-score field is stored. Stats can use uppercase or lowercase keys. `events` is an optional array of play-by-play objects; the typed fields are `period`, `playerId`, `action`, `timestamp`, and `resultingScore`. Existing event properties are retained for older clients. `metadata` optionally stores `testMode` and `verifiedForLicensing` booleans. `teamId` values identify corresponding Team and Player records. `imageGeneration` is optional: `prompt` adds compatible art direction, `size` accepts `1024x1024`, `1024x1536`, `1536x1024`, or `auto`, and `quality` accepts `low`, `medium`, `high`, or `auto`. Defaults are `1024x1536` and `high`. Uploaded player photos, the team logo, and image-generation settings are saved under `media`; the team name, players, and events are stored under `gameData`; lifecycle dates are stored under `timestamps`. In MongoDB, the team is stored at `gameData.teamName`, the logo under `media.team`, and `gameData.players` is keyed by player name. Each player entry contains that player's jersey and stats; `firstName` and `lastName` are not stored separately. Each event is keyed by its action exactly as submitted—for example, `gameData.events.PTS_2` contains the event object. Repeated actions get numbered suffixes. The API continues to accept and return `players` and `events` as arrays. The API limits the complete stored game payload to 14 MB to stay safely below MongoDB's 16 MB document limit. Image data is omitted from the response to keep it small. Older two-team request payloads are still accepted during migration, but are normalized to the single-team document shape. The saved `gameId` is a readable location-and-timestamp identifier; `idempotencyKey` remains the unique key used to safely retry finalization.
 
-The API returns `200 OK` with the upserted game and a `graphics` array containing zero to five generated flyers. Each graphic includes its player's ID and name, generated file path, public preview URL, and stable download URL:
+To request NIL agent outreach analysis, set `analysisMode` to `nil_agent_outreach`. The request still includes the full game payload, including every player's stats and the event history; `teamLogo` and player photos remain optional and are stored with the game, but are not sent to OpenAI. The API builds a separate evidence-based input for each roster player using their stats, game details, event actions, and clutch context, then returns one result per player with exactly three takeaway fields: `clutchProduction`, `efficiencyAndDecisionMaking`, and `leverageAngle`. Each value is either a supported string or `null` when the game data does not support a takeaway. This mode does not generate flyer graphics. Omitting `analysisMode` keeps the legacy graphics behavior.
+
+Example response in takeaway mode:
+
+```json
+{
+  "takeaways": [
+    {
+      "playerId": "p1",
+      "playerName": "Marcus",
+      "clutchProduction": "Recorded scoring late in Q1.",
+      "efficiencyAndDecisionMaking": null,
+      "leverageAngle": "The tracked performance supports a focused NIL discussion."
+    }
+  ]
+}
+```
+
+For requests without `analysisMode`, the API returns `200 OK` with the upserted game and a `graphics` array containing zero to five generated flyers. Each graphic includes its player's ID and name, generated file path, public preview URL, and stable download URL:
 
 ```json
 {
@@ -215,7 +233,7 @@ If persistence or rendering fails, the API returns an error and never reports su
 
 ## Stat cards
 
-For each of the five highest-ranked players with an impressive stat line and the required photos and team logo, the API sends a flyer example, player photos, and team logo to OpenAI's image-edit endpoint in parallel using `OPENAI_IMAGE_MODEL` (defaults to `gpt-image-2.5-sunburst`). By default, the example is `assets/flyer-style-reference.png`; set `FLYER_STYLE_REFERENCE_PATH` to use another PNG, JPEG, or WebP image. The example guides the gritty monochrome sports-editorial look, torn-paper texture, bold condensed typography, and dramatic contrast. Its athlete, text, logo, and exact layout are not copied. Each prompt requests one accurate, gender-inclusive head-and-shoulders portrait based on that player's submitted photos and does not request a full-body depiction.
+In legacy graphics mode, for each of the five highest-ranked players with an impressive stat line and the required photos and team logo, the API sends a flyer example, player photos, and team logo to OpenAI's image-edit endpoint in parallel using `OPENAI_IMAGE_MODEL` (defaults to `gpt-image-2.5-sunburst`). By default, the example is `assets/flyer-style-reference.png`; set `FLYER_STYLE_REFERENCE_PATH` to use another PNG, JPEG, or WebP image. The example guides the gritty monochrome sports-editorial look, torn-paper texture, bold condensed typography, and dramatic contrast. Its athlete, text, logo, and exact layout are not copied. Each prompt requests one accurate, gender-inclusive head-and-shoulders portrait based on that player's submitted photos and does not request a full-body depiction.
 
 The featured stat is REBOUNDS for a rebound double-double (10+ rebounds and either 10+ points or 10+ assists) when points are below 18; otherwise it is POINTS. Only that selected stat and its amount are requested as flyer text.
 

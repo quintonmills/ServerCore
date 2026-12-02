@@ -30,6 +30,11 @@ test('slices one player using close margin, late clock, and overtime state', () 
   assert.equal(result.nonClutchSlice.eventCount, 1);
   assert.equal(result.nonClutchSlice.turnovers, 1);
   assert.deepEqual(result.orderedClutchEvents.map(({ period }) => period), [1, 4, 'OT1']);
+  assert.deepEqual(result.orderedClutchEvents.map(({ clutchReasons }) => clutchReasons), [
+    ['CLOSE_MARGIN'],
+    ['LATE_CLOCK'],
+    ['OVERTIME'],
+  ]);
 });
 
 test('uses the final 15 percent of timestamps when game-state fields are absent', () => {
@@ -49,9 +54,12 @@ test('uses the final 15 percent of timestamps when game-state fields are absent'
     timestamp: '2026-01-01T10:30:00Z',
     period: null,
     secondsRemainingInPeriod: null,
+    inferredSecondsRemainingInPeriod: null,
     scoreMargin: null,
     action: 'FT_MADE',
     points: 1,
+    isClutch: true,
+    clutchReasons: ['LATE_WINDOW_FALLBACK'],
   });
 });
 
@@ -67,6 +75,9 @@ test('handles one event and zero field-goal attempts without inventing a percent
   assert.equal(result.clutchSlice.points, 1);
   assert.equal(result.clutchSlice.fga, 0);
   assert.equal(result.clutchSlice.fgPct, null);
+  assert.equal(result.processedEvents[0].inferredSecondsRemainingInPeriod, null);
+  assert.equal(result.processedEvents[0].scoreMargin, undefined);
+  assert.deepEqual(result.processedEvents[0].clutchReasons, ['LATE_WINDOW_FALLBACK']);
 });
 
 test('recognizes numeric overtime periods supplied as strings', () => {
@@ -103,6 +114,123 @@ test('counts missed field goals in attempts, excludes free throws, and rounds ef
   assert.equal(result.clutchSlice.fgm, 1);
   assert.equal(result.clutchSlice.fga, 3);
   assert.equal(result.clutchSlice.fgPct, 33.3);
+});
+
+test('interprets ScoreKings stat actions and elapsed game clock fields', () => {
+  const result = buildClutchTakeawaysInput({
+    events: [
+      {
+        playerId: 'p',
+        timestamp: '2026-01-01T10:00:00Z',
+        period: 'Q1',
+        gameClockSeconds: 700,
+        action: 'PTS_2',
+      },
+      {
+        playerId: 'p',
+        timestamp: '2026-01-01T10:00:01Z',
+        period: 'Q1',
+        scoreMargin: 0,
+        action: 'PTS_3',
+      },
+      { playerId: 'p', scoreMargin: 0, action: 'AST' },
+      { playerId: 'p', scoreMargin: 0, action: 'STL' },
+      { playerId: 'p', scoreMargin: 0, action: 'TO' },
+    ],
+  }, 'p');
+
+  assert.equal(result.clutchSlice.points, 5);
+  assert.equal(result.clutchSlice.fgm, 2);
+  assert.equal(result.clutchSlice.fga, 2);
+  assert.equal(result.clutchSlice.fgPct, 100);
+  assert.equal(result.clutchSlice.assists, 1);
+  assert.equal(result.clutchSlice.steals, 1);
+  assert.equal(result.clutchSlice.turnovers, 1);
+  assert.equal(
+    result.orderedClutchEvents.find(({ action }) => action === 'PTS_2')
+      .inferredSecondsRemainingInPeriod,
+    20,
+  );
+});
+
+test('infers remaining clock from advancing elapsed seconds and period duration', () => {
+  const result = buildClutchTakeawaysInput({
+    metadata: { periodDurationSeconds: 720 },
+    events: [
+      { playerId: 'p', period: 4, elapsedSeconds: 300, action: '2PT_MADE' },
+      { playerId: 'p', period: 4, elapsedSeconds: 500, action: 'ASSIST' },
+      { playerId: 'p', period: 4, elapsedSeconds: 600, action: 'STEAL' },
+    ],
+  }, 'p');
+
+  assert.deepEqual(
+    result.processedEvents.map(({ inferredSecondsRemainingInPeriod }) =>
+      inferredSecondsRemainingInPeriod),
+    [420, 220, 120],
+  );
+  assert.deepEqual(
+    result.orderedClutchEvents.map(({ clutchReasons }) => clutchReasons),
+    [['LATE_CLOCK'], ['LATE_CLOCK']],
+  );
+  assert.equal(result.clutchSlice.eventCount, 2);
+  assert.equal(result.nonClutchSlice.eventCount, 1);
+});
+
+test('uses maximum observed period elapsed time when no duration is supplied', () => {
+  const result = buildClutchTakeawaysInput({
+    events: [
+      { playerId: 'p', period: 2, elapsedSeconds: 300, action: 'ASSIST' },
+      { playerId: 'p', period: 2, elapsedSeconds: 590, action: 'STEAL' },
+    ],
+  }, 'p');
+
+  assert.equal(result.processedEvents[0].inferredSecondsRemainingInPeriod, 290);
+  assert.equal(result.processedEvents[1].inferredSecondsRemainingInPeriod, 0);
+  assert.deepEqual(result.orderedClutchEvents[0].clutchReasons, ['LATE_CLOCK']);
+});
+
+test('normalizes event clock aliases and global timer metadata', () => {
+  const direct = buildClutchTakeawaysInput({
+    events: [
+      { playerId: 'p', period: 'Q4', clockSecondsRemaining: 150, action: 'STEAL' },
+    ],
+  }, 'p');
+  assert.equal(direct.orderedClutchEvents[0].secondsRemainingInPeriod, 150);
+  assert.equal(direct.orderedClutchEvents[0].inferredSecondsRemainingInPeriod, 150);
+  assert.deepEqual(direct.orderedClutchEvents[0].clutchReasons, ['LATE_CLOCK']);
+
+  const global = buildClutchTakeawaysInput({
+    timestamps: { updatedAt: '2026-01-01T10:02:00Z' },
+    metadata: {
+      quarter: 'Q4',
+      periodDurationSeconds: 720,
+      timerSeconds: 500,
+    },
+    events: [
+      { playerId: 'p', period: 'Q4', timestamp: '2026-01-01T10:01:00Z', action: 'ASSIST' },
+      { playerId: 'p', period: 'Q4', timestamp: '2026-01-01T10:02:00Z', action: 'STEAL' },
+    ],
+  }, 'p');
+  assert.equal(global.processedEvents[0].inferredSecondsRemainingInPeriod, 280);
+  assert.equal(global.processedEvents[1].inferredSecondsRemainingInPeriod, 220);
+  assert.deepEqual(global.orderedClutchEvents.map(({ clutchReasons }) => clutchReasons), [
+    ['LATE_CLOCK'],
+  ]);
+});
+
+test('infers a period clock from event timestamps and game start when duration is clear', () => {
+  const result = buildClutchTakeawaysInput({
+    timestamps: { startedAt: '2026-01-01T10:00:00Z' },
+    events: [{
+      playerId: 'p',
+      period: 'Q1',
+      timestamp: '2026-01-01T10:11:00Z',
+      action: '3PT_MADE',
+    }],
+  }, 'p');
+
+  assert.equal(result.orderedClutchEvents[0].inferredSecondsRemainingInPeriod, 60);
+  assert.deepEqual(result.orderedClutchEvents[0].clutchReasons, ['LATE_CLOCK']);
 });
 
 test('generates exactly three grounded takeaways and rejects invented numeric claims', async () => {

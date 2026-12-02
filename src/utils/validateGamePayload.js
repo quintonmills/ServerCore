@@ -18,6 +18,7 @@ const rootFields = new Set([
   'startedAt',
   'completedAt',
   'imageGeneration',
+  'analysisMode',
   'metadata',
 ]);
 const teamFields = new Set(['teamId', 'name', 'score', 'logo', 'logoUrl']);
@@ -40,7 +41,38 @@ const playerFields = new Set([
   'photos',
 ]);
 const generationFields = new Set(['prompt', 'size', 'quality']);
-const metadataFields = new Set(['testMode', 'verifiedForLicensing']);
+const metadataBooleanFields = new Set(['testMode', 'verifiedForLicensing']);
+const metadataNumberFields = new Set([
+  'elapsedSeconds',
+  'elapsedSecondsInPeriod',
+  'timerSeconds',
+  'secondsElapsed',
+  'gameClockSeconds',
+  'secondsRemainingInPeriod',
+  'clockSecondsRemaining',
+  'periodDurationSeconds',
+  'quarterDurationSeconds',
+  'periodLengthSeconds',
+  'periodDurationMinutes',
+  'quarterDurationMinutes',
+  'periodLengthMinutes',
+]);
+const metadataTimestampFields = new Set([
+  'gameStartedAt',
+  'gameCompletedAt',
+  'endedAt',
+  'periodStartedAt',
+  'periodStartTimestamp',
+  'timerUpdatedAt',
+  'clockUpdatedAt',
+]);
+const metadataPeriodFields = new Set(['period', 'quarter']);
+const metadataFields = new Set([
+  ...metadataBooleanFields,
+  ...metadataNumberFields,
+  ...metadataTimestampFields,
+  ...metadataPeriodFields,
+]);
 const boxScoreFields = new Set([
   'playerId',
   'id',
@@ -249,9 +281,32 @@ function validateMetadata(metadata, errors) {
   }
 
   checkUnknownFields(metadata, metadataFields, 'metadata.', errors);
-  for (const field of metadataFields) {
+  for (const field of metadataBooleanFields) {
     if (metadata[field] !== undefined && typeof metadata[field] !== 'boolean') {
       errors.push(`metadata.${field} must be a boolean`);
+    }
+  }
+  for (const field of metadataNumberFields) {
+    if (metadata[field] !== undefined) {
+      checkNumber(metadata[field], `metadata.${field}`, errors);
+    }
+  }
+  for (const field of metadataTimestampFields) {
+    if (metadata[field] !== undefined && (
+      typeof metadata[field] !== 'string' ||
+      Number.isNaN(Date.parse(metadata[field]))
+    )) {
+      errors.push(`metadata.${field} must be a valid date string`);
+    }
+  }
+  for (const field of metadataPeriodFields) {
+    const value = metadata[field];
+    if (
+      value !== undefined &&
+      !(typeof value === 'string' && value.trim()) &&
+      !(typeof value === 'number' && Number.isFinite(value))
+    ) {
+      errors.push(`metadata.${field} must be a number or non-empty string`);
     }
   }
 }
@@ -361,6 +416,9 @@ export function validateGamePayload(payload) {
   checkString(payload.gameId, 'gameId', errors, 100);
   if (payload.idempotencyKey !== undefined) {
     checkString(payload.idempotencyKey, 'idempotencyKey', errors, 100);
+  }
+  if (payload.analysisMode !== undefined && payload.analysisMode !== 'nil_agent_outreach') {
+    errors.push('analysisMode must be nil_agent_outreach');
   }
   checkString(payload.location, 'location', errors, 200);
   if (payload.teamName !== undefined) {
