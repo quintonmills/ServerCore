@@ -46,16 +46,8 @@ function pointsForAction(action) {
   }
 }
 
-function isFieldGoalAttempt(action) {
-  return /^(?:2PT|3PT)_(?:MADE|MISS|MISSED)$/.test(
-    String(action || '').trim().toUpperCase(),
-  ) || ['PTS_2', 'PTS_3'].includes(String(action || '').trim().toUpperCase());
-}
-
 function summarizeSlice(events) {
   let points = 0;
-  let fgm = 0;
-  let fga = 0;
   let turnovers = 0;
   let assists = 0;
   let steals = 0;
@@ -63,15 +55,6 @@ function summarizeSlice(events) {
   for (const event of events) {
     const action = String(event.action || '').trim().toUpperCase();
     points += pointsForAction(action);
-    if (
-      action === '2PT_MADE' ||
-      action === '3PT_MADE' ||
-      action === 'PTS_2' ||
-      action === 'PTS_3'
-    ) {
-      fgm += 1;
-    }
-    if (isFieldGoalAttempt(action)) fga += 1;
     if (action === 'TURNOVER' || action === 'TOV' || action === 'TO') turnovers += 1;
     if (action === 'ASSIST' || action === 'AST') assists += 1;
     if (action === 'STEAL' || action === 'STL') steals += 1;
@@ -80,9 +63,6 @@ function summarizeSlice(events) {
   return {
     eventCount: events.length,
     points,
-    fgm,
-    fga,
-    fgPct: fga === 0 ? null : Math.round((fgm / fga) * 1000) / 10,
     turnovers,
     assists,
     steals,
@@ -495,9 +475,12 @@ function validateTakeaways(value, input) {
       throw new Error(`The takeaway model returned an invalid ${field} value.`);
     }
     if (takeaway === null) continue;
-    const numbers = takeaway.match(/-?\d+(?:\.\d+)?%?/g) || [];
+    if (/%/.test(takeaway)) {
+      throw new Error(`The ${field} takeaway contains an unsupported percentage.`);
+    }
+    const numbers = takeaway.match(/-?\d+(?:\.\d+)?/g) || [];
     for (const number of numbers) {
-      if (!allowedNumbers.has(Number(number.replace(/%$/, '')))) {
+      if (!allowedNumbers.has(Number(number))) {
         throw new Error(`The ${field} takeaway contains a number not present in the input.`);
       }
     }
@@ -546,10 +529,11 @@ export async function generateClutchTakeaways(input, {
         {
           role: 'system',
           content: [
-            'Write exactly three concise, evidence-based takeaways for NIL agent outreach or negotiation.',
-            'Use clutchProduction for late-game/close-margin performance; efficiencyAndDecisionMaking for shooting efficiency, ball security, and supported momentum/play context; leverageAngle for verified NIL positioning or scouting evaluation.',
-            'Use only facts, numbers, time windows, and actions present in the supplied JSON. Do not infer opponents, outcomes, causes, rankings, or performance claims. Never invent missing metrics; return null when a takeaway cannot be supported.',
-            'Do not make an unsupported volume claim. Do not add a heading, introduction, or fields beyond the required JSON schema.',
+            'Write up to three concise, evidence-based takeaways for NIL agent outreach or negotiation based strictly on the supplied JSON.',
+            'Use clutchProduction for late-game, overtime, close-margin, or late-window performance; efficiencyAndDecisionMaking for points, turnovers, assists, steals, and supported timing/game-context patterns; leverageAngle for verified NIL positioning or scouting evaluation grounded in the supplied data.',
+            'Field goal percentage, shooting percentages, shot attempts, and made/missed field goals are not tracked in this dataset—never mention FG%, percentages, makes, attempts, or misses.',
+            'Rely directly on the supplied counts, periods, clock values, score margins, timestamps, and event actions. Do not infer opponents, game outcomes, causes, rankings, or unrecorded metrics. Return null for any takeaway field that cannot be directly supported by the supplied JSON.',
+            'Do not add a heading, introduction, or fields beyond the required JSON schema.',
           ].join(' '),
         },
         { role: 'user', content: JSON.stringify(input) },
