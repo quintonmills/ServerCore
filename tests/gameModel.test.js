@@ -94,7 +94,7 @@ test('game schema does not store uploaded images or image-generation settings', 
   assert.equal(game.media.imageGeneration, undefined);
   assert.equal(game.createdAt, undefined);
   assert.equal(Game.schema.path('gameData.players').instance, 'Mixed');
-  assert.equal(Game.schema.path('gameData.events').instance, 'Map');
+  assert.equal(Game.schema.path('gameData.events').instance, 'Mixed');
   assert.equal(Game.schema.path('gameData.boxScore'), undefined);
   assert.equal(Game.schema.path('timestamps.startedAt').instance, 'Date');
   assert.equal(Game.schema.path('generatedMedia'), undefined);
@@ -176,7 +176,7 @@ test('game schema stores player stats, play-by-play events, and generated media'
           PLUS_MINUS: -3,
         },
       },
-      events: { shot_made: { type: 'shot_made', period: 1, points: 2 } },
+      events: [{ type: 'shot_made', period: 1, points: 2 }],
     },
     media: {
       generatedMedia: [{
@@ -192,7 +192,7 @@ test('game schema stores player stats, play-by-play events, and generated media'
   assert.equal(game.gameData.players.Marcus.PTS, 14);
   assert.equal(game.gameData.players.Marcus.PLUS_MINUS, -3);
   assert.equal(game.gameData.players.Marcus.FG3A, 5);
-  assert.equal(game.gameData.events.get('shot_made').type, 'shot_made');
+  assert.equal(game.gameData.events[0].type, 'shot_made');
   assert.equal(game.media.generatedMedia[0].downloadUrl, 'https://api.example.com/flyer/download');
   assert.equal(game.gameData.teamName, 'Red Team');
 });
@@ -249,15 +249,13 @@ test('game and player schemas store licensing metadata and typed play-by-play fi
     gameData: {
       teamName: 'Red Team',
       players: [],
-      events: {
-        PTS_2: {
-          period: 'Q1',
-          playerId: 'player-1',
-          action: 'PTS_2',
-          timestamp: '2026-10-26T12:00:00.000Z',
-          resultingScore: { teamA: 2, teamB: 0 },
-        },
-      },
+      events: [{
+        period: 'Q1',
+        playerId: 'player-1',
+        action: 'PTS_2',
+        timestamp: '2026-10-26T12:00:00.000Z',
+        resultingScore: { teamA: 2, teamB: 0 },
+      }],
     },
     status: 'COMPLETED',
     metadata: {
@@ -279,9 +277,9 @@ test('game and player schemas store licensing metadata and typed play-by-play fi
   assert.equal(game.metadata.verifiedForLicensing, true);
   assert.equal(game.metadata.periodDurationSeconds, 600);
   assert.equal(game.metadata.quarter, 'Q4');
-  assert.equal(game.gameData.events.get('PTS_2').action, 'PTS_2');
-  assert.equal(game.gameData.events.get('PTS_2').resultingScore.teamA, 2);
-  assert.deepEqual(Object.keys(game.toObject({ flattenMaps: true }).gameData.events), ['PTS_2']);
+  assert.equal(game.gameData.events[0].action, 'PTS_2');
+  assert.equal(game.gameData.events[0].resultingScore.teamA, 2);
+  assert.equal(game.toObject().gameData.events[0].action, 'PTS_2');
   assert.equal(player.validateSync(), undefined);
   assert.equal(game.media.generatedMedia.length, 0);
 });

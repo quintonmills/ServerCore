@@ -1,6 +1,5 @@
 import { normalizePlayerStats } from '../utils/playerStats.js';
 import { selectPlayersForCards } from './selectPlayersForCards.js';
-import { eventsByAction } from '../utils/eventsByAction.js';
 
 function readableGameId(location, timestamp) {
   const locationPart = (location || 'game')
@@ -119,7 +118,7 @@ export function createGamePayload(payload) {
     gameData: {
       ...(team?.name ? { teamName: team.name } : {}),
       players: playerData,
-      events: eventsByAction(payload.events || []),
+      events: payload.events || [],
     },
     metadata: payload.metadata || {},
     media: {

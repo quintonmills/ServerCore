@@ -1,19 +1,5 @@
 import mongoose from 'mongoose';
 
-const playByPlayEventSchema = new mongoose.Schema(
-  {
-    period: { type: mongoose.Schema.Types.Mixed },
-    playerId: { type: String, maxlength: 100 },
-    action: { type: String, maxlength: 100 },
-    timestamp: { type: Date },
-    resultingScore: {
-      teamA: { type: Number, min: 0 },
-      teamB: { type: Number, min: 0 },
-    },
-  },
-  { strict: false },
-);
-
 const generatedMediaSchema = new mongoose.Schema(
   {
     type: { type: String, required: true, maxlength: 100 },
@@ -44,7 +30,7 @@ const gameSchema = new mongoose.Schema(
     gameData: {
       teamName: { type: String, maxlength: 200 },
       players: { type: mongoose.Schema.Types.Mixed, required: true },
-      events: { type: Map, of: playByPlayEventSchema, default: () => new Map() },
+      events: { type: mongoose.Schema.Types.Mixed, default: [] },
     },
     media: {
       generatedMedia: { type: [generatedMediaSchema], default: [] },

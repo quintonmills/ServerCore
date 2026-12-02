@@ -398,9 +398,8 @@ test('finalize stores a readable game ID and returns generated graphics', async 
       assert.equal(body.game.gameData.players[0].PTS, 14);
       assert.equal(body.game.gameData.players[0].firstName, undefined);
       assert.equal(body.game.gameData.players[0].lastName, undefined);
-      assert.deepEqual(Object.keys(savedPayload.gameData.events), ['PTS_2', 'PTS_2 (2)']);
-      assert.equal(savedPayload.gameData.events.PTS_2.action, 'PTS_2');
-      assert.equal(savedPayload.gameData.events.PTS_2.resultingScore.teamA, 2);
+      assert.deepEqual(savedPayload.gameData.events.map((event) => event.action), ['PTS_2', 'PTS_2']);
+      assert.equal(savedPayload.gameData.events[0].resultingScore.teamA, 2);
       assert.equal(statUpdates.length, 3);
       assert.deepEqual(statUpdates[0].filter, { playerId: 'p1' });
       assert.equal(statUpdates[0].update.$setOnInsert.playerId, 'p1');
@@ -580,7 +579,7 @@ test('persists game history when optional flyer photos or team logos are not sup
     assert.equal(savedPayload['timestamps.completedAt'], incompletePayload.completedAt);
     assert.equal(savedPayload.gameData.players.Marcus.id, 'p1');
     assert.equal(savedPayload.gameData.players.Marcus.PTS, 14);
-    assert.deepEqual(Object.keys(savedPayload.gameData.events), ['PTS_2']);
+    assert.deepEqual(savedPayload.gameData.events.map((event) => event.action), ['PTS_2']);
     assert.deepEqual(savedPayload.metadata, { testMode: false, verifiedForLicensing: true });
   });
 });
