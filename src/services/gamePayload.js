@@ -3,7 +3,7 @@ import { selectPlayersForCards } from './selectPlayersForCards.js';
 import { eventsByAction } from '../utils/eventsByAction.js';
 
 function readableGameId(location, timestamp) {
-  const locationPart = location
+  const locationPart = (location || 'game')
     .trim()
     .replace(/[^a-zA-Z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
@@ -72,7 +72,7 @@ export function getCanonicalPlayers(payload) {
       lastName,
       name: playerInput.name || scoreEntry.name || [firstName, lastName].filter(Boolean).join(' '),
       ...(player.jersey ? { jersey: player.jersey } : {}),
-      ...(player.teamId || team.teamId ? { teamId: player.teamId || team.teamId } : {}),
+      ...(player.teamId || team?.teamId ? { teamId: player.teamId || team.teamId } : {}),
       ...(playerInput.topPerformer !== undefined ? { topPerformer: playerInput.topPerformer } : {}),
       ...normalizePlayerStats(player),
     };
@@ -86,7 +86,7 @@ export function createGamePayload(payload) {
   const players = selectedPlayers.filter((player) => {
     const input = playerInputs.get(player.id);
     const imageCount = getPlayerImages(input).length;
-    return (imageCount === 1 || imageCount === 2 || imageCount === 3) && Boolean(team.logo);
+    return (imageCount === 1 || imageCount === 2 || imageCount === 3) && Boolean(team?.logo);
   });
 
   const suppliedImageGeneration = payload.imageGeneration || {};
@@ -105,7 +105,7 @@ export function createGamePayload(payload) {
   const gamePayload = {
     gameId: readableGameId(payload.location, gameTimestamp),
     idempotencyKey: payload.idempotencyKey ?? payload.gameId,
-    location: payload.location,
+    location: payload.location || 'game',
     status,
     timestamps: {
       ...(payload.startedAt ? { startedAt: payload.startedAt } : {}),
@@ -116,15 +116,15 @@ export function createGamePayload(payload) {
       updatedAt: now,
     },
     gameData: {
-      teamName: team.name,
+      teamName: team?.name,
       players: playerData,
       events: eventsByAction(payload.events || []),
     },
     metadata: payload.metadata || {},
     media: {
       team: {
-        ...(team.logo ? { logo: team.logo } : {}),
-        ...(team.logoUrl ? { logoUrl: team.logoUrl } : {}),
+        ...(team?.logo ? { logo: team.logo } : {}),
+        ...(team?.logoUrl ? { logoUrl: team.logoUrl } : {}),
       },
       players: payload.players
         .filter((player) => player.photo || player.photos)
