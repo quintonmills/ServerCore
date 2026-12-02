@@ -320,6 +320,24 @@ test('generates exactly three grounded takeaways and rejects invented numeric cl
   }
 });
 
+test('returns null takeaways without calling the model when no clutch events were tracked', async () => {
+  const takeaways = await generateClutchTakeaways({
+    clutchSlice: { eventCount: 0 },
+    nonClutchSlice: { eventCount: 3, points: 5, assists: 1 },
+    orderedClutchEvents: [],
+  }, {
+    fetchImplementation: async () => {
+      assert.fail('The model should not be called for an empty clutch slice');
+    },
+  });
+
+  assert.deepEqual(takeaways, {
+    clutchProduction: null,
+    trackedPlayContext: null,
+    leverageAngle: null,
+  });
+});
+
 test('builds a preview draft with game details and never sends it', () => {
   const draft = buildAgentOutreachDraft({
     player: { id: 'p1', name: 'Jordan Example' },

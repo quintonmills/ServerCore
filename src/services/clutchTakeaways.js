@@ -518,6 +518,13 @@ export async function generateClutchTakeaways(input, {
   fetchImplementation = fetch,
   model = takeawayModel,
 } = {}) {
+  if (input.clutchSlice?.eventCount === 0) {
+    return {
+      clutchProduction: null,
+      trackedPlayContext: null,
+      leverageAngle: null,
+    };
+  }
   if (!apiKey) {
     throw new Error('Clutch takeaway generation is not configured on the server.');
   }
