@@ -140,12 +140,12 @@ export function createGameController({
               name: player.name,
               team: player.team,
               jersey: player.jersey,
-              pts: player.pts,
-              reb: player.reb,
-              ast: player.ast,
-              stl: player.stl,
-              blk: player.blk,
-              to: player.to,
+              pts: player.PTS,
+              reb: player.REB,
+              ast: player.AST,
+              stl: player.STL,
+              blk: player.BLK,
+              to: player.TOV,
             },
           });
           return {

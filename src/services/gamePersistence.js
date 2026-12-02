@@ -6,11 +6,25 @@ function isDuplicateKeyError(error) {
 
 export function omitStoredImages(game) {
   const safeGame = typeof game.toObject === 'function' ? game.toObject() : { ...game };
-  if (safeGame.gameData?.players && !Array.isArray(safeGame.gameData.players)) {
-    const players = safeGame.gameData.players instanceof Map
-      ? [...safeGame.gameData.players.values()]
-      : Object.values(safeGame.gameData.players);
-    safeGame.gameData = { ...safeGame.gameData, players };
+  delete safeGame.imageGeneration;
+  delete safeGame.teamLogo;
+  delete safeGame.teamLogoUrl;
+  if (safeGame.gameData?.players) {
+    const storedPlayers = safeGame.gameData.players;
+    const players = Array.isArray(storedPlayers)
+      ? storedPlayers
+      : storedPlayers instanceof Map
+        ? [...storedPlayers.values()]
+        : Object.values(storedPlayers);
+    safeGame.gameData = {
+      ...safeGame.gameData,
+      players: players.map((player) => {
+        const safePlayer = { ...player };
+        delete safePlayer.photo;
+        delete safePlayer.photos;
+        return safePlayer;
+      }),
+    };
   }
   if (safeGame.gameData?.events && !Array.isArray(safeGame.gameData.events)) {
     const events = safeGame.gameData.events instanceof Map
@@ -21,29 +35,22 @@ export function omitStoredImages(game) {
   if (!safeGame.media || typeof safeGame.media !== 'object') return safeGame;
 
   safeGame.media = { ...safeGame.media };
-  if (safeGame.media.team) {
-    safeGame.media.team = { ...safeGame.media.team };
-    delete safeGame.media.team.logo;
-  }
-  if (Array.isArray(safeGame.media.players)) {
-    safeGame.media.players = safeGame.media.players.map((player) => ({ ...player }));
-    safeGame.media.players.forEach((player) => {
-      delete player.photo;
-      delete player.photos;
-    });
-  }
+  delete safeGame.media.team;
+  delete safeGame.media.teamA;
+  delete safeGame.media.teamB;
+  delete safeGame.media.players;
+  delete safeGame.media.imageGeneration;
   return safeGame;
 }
 
 export async function saveFinalizedGame(GameModel, payload) {
   const { gameId, timestamps, ...setPayload } = payload;
-  const { media, ...gameFields } = setPayload;
+  const gameFields = { ...setPayload };
+  delete gameFields.media;
+  delete gameFields.imageGeneration;
   const $set = {
     ...gameFields,
     'timestamps.updatedAt': timestamps.updatedAt,
-    'media.team': media.team,
-    'media.players': media.players,
-    'media.imageGeneration': media.imageGeneration,
   };
   if (timestamps.startedAt !== undefined) {
     $set['timestamps.startedAt'] = timestamps.startedAt;
@@ -56,11 +63,15 @@ export async function saveFinalizedGame(GameModel, payload) {
     $unset: {
       'media.teamA': '',
       'media.teamB': '',
+      'media.team': '',
+      'media.players': '',
+      'media.imageGeneration': '',
+      imageGeneration: '',
     },
     $setOnInsert: {
       gameId,
       'timestamps.createdAt': timestamps.createdAt,
-      'media.generatedMedia': media.generatedMedia,
+      'media.generatedMedia': payload.media?.generatedMedia || [],
     },
   };
   try {
@@ -121,8 +132,8 @@ export async function updateTeams(TeamModel, team) {
   if (!team.teamId) return;
   await TeamModel.findOneAndUpdate(
     { teamId: team.teamId },
-    { $set: { name: team.name, ...(team.logoUrl ? { logoUrl: team.logoUrl } : {}) } },
-    { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
+    { $set: { name: team.name }, $unset: { logoUrl: '' } },
+    { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true, strict: false },
   );
 }
 

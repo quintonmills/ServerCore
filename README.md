@@ -27,9 +27,9 @@ Set the values in `.env`:
 | `MONGODB_URI` | Legacy alias for `MONGO_URI` | Unset |
 | `CORS_ORIGIN` | Allowed browser origin | `*` if unset |
 | `PUBLIC_BASE_URL` | Base URL used in returned graphic links | `http://localhost:<PORT>` |
-| `OPENAI_API_KEY` | API key used for OpenAI generation | Required for flyer or takeaway generation |
-| `OPENAI_IMAGE_MODEL` | OpenAI image-edit model | `gpt-image-2.5-sunburst` |
-| `FLYER_STYLE_REFERENCE_PATH` | Optional path to a PNG, JPEG, or WebP flyer style reference | Bundled `assets/flyer-style-reference.png` |
+| `OPENAI_API_KEY` | API key used for OpenAI generation | Required for takeaway or legacy flyer generation |
+| `OPENAI_IMAGE_MODEL` | OpenAI image-edit model for legacy flyer requests | `gpt-image-2.5-sunburst` |
+| `FLYER_STYLE_REFERENCE_PATH` | Optional style reference for legacy flyer requests | Bundled `assets/flyer-style-reference.png` |
 
 For a MongoDB Atlas deployment, set `MONGO_URI` to the Atlas connection string provided for your cluster. `MONGODB_URI` remains supported as a legacy alias. Keep credentials in the environment file or deployment secret store, not in source control. For a local MongoDB instance using Docker:
 
@@ -71,10 +71,9 @@ Application and HTTP request logs are newline-delimited JSON. Each request recei
 {
   "gameId": "game-101",
   "idempotencyKey": "finalize-game-101",
+  "analysisMode": "nil_agent_outreach",
   "location": "Marietta Rec League",
   "teamName": "Red Team",
-  "teamId": "red-team",
-  "teamLogo": "data:image/png;base64,<base64-encoded-team-logo>",
   "players": [
     {
       "id": "p1",
@@ -87,12 +86,7 @@ Application and HTTP request logs are newline-delimited JSON. Each request recei
       "topPerformer": false,
       "stl": 1,
       "blk": 0,
-      "to": 2,
-      "photos": [
-        "data:image/jpeg;base64,<base64-encoded-player-photo-1>",
-        "data:image/jpeg;base64,<base64-encoded-player-photo-2>",
-        "data:image/jpeg;base64,<base64-encoded-player-photo-3>"
-      ]
+      "to": 2
     }
   ],
   "status": "COMPLETED",
@@ -110,18 +104,13 @@ Application and HTTP request logs are newline-delimited JSON. Each request recei
   "metadata": {
     "testMode": false,
     "verifiedForLicensing": true
-  },
-  "imageGeneration": {
-    "prompt": "Add a subtle arena spotlight",
-    "size": "1024x1536",
-    "quality": "high"
   }
 }
 ```
 
-The `players` array can include the full five-player lineup, with each player carrying their own stats and optional one to three `photos`. Supply the single team name as `teamName`, with optional `teamId`, `teamLogo`, and `teamLogoUrl` fields; a separate opponent is not required. Supply PNG, JPEG, or WebP image data URLs, each no larger than 5 MB. For requests without `analysisMode`, the API saves stats for every player and generates graphics only for the up to five highest-ranked impressive stat lines that also have one to three photos and a team logo. Rec-league thresholds are adjusted for 40-minute running-clock games: Tier 2 starts at 12+ points, 6+ assists, or a double-double in points/rebounds/assists; Tier 3 starts at 18+ points or `topPerformer: true`. Players are ranked by points, rebounds, then assists. Generation requests run in parallel. Missing graphic assets do not prevent the game and its stats from being persisted. The existing singular `photo` field remains accepted for older clients. `topPerformer` is an optional boolean on a player; setting it to `true` selects the top visual tier and qualifies the player for a graphic. Older clients may still submit `boxScore`; its stats are merged into the matching player and no separate box-score field is stored. Stats can use uppercase or lowercase keys. `events` is an optional array of play-by-play objects; the typed fields are `period`, `playerId`, `action`, `timestamp`, and `resultingScore`. Existing event properties are retained for older clients. `metadata` optionally stores `testMode` and `verifiedForLicensing` booleans. `teamId` values identify corresponding Team and Player records. `imageGeneration` is optional: `prompt` adds compatible art direction, `size` accepts `1024x1024`, `1024x1536`, `1536x1024`, or `auto`, and `quality` accepts `low`, `medium`, `high`, or `auto`. Defaults are `1024x1536` and `high`. Uploaded player photos, the team logo, and image-generation settings are saved under `media`; the team name, players, and events are stored under `gameData`; lifecycle dates are stored under `timestamps`. In MongoDB, the team is stored at `gameData.teamName`, the logo under `media.team`, and `gameData.players` is keyed by player name. Each player entry contains that player's jersey and stats; `firstName` and `lastName` are not stored separately. Each event is keyed by its action exactly as submitted—for example, `gameData.events.PTS_2` contains the event object. Repeated actions get numbered suffixes. The API continues to accept and return `players` and `events` as arrays. The API limits the complete stored game payload to 14 MB to stay safely below MongoDB's 16 MB document limit. Image data is omitted from the response to keep it small. Older two-team request payloads are still accepted during migration, but are normalized to the single-team document shape. The saved `gameId` is a readable location-and-timestamp identifier; `idempotencyKey` remains the unique key used to safely retry finalization.
+For NIL analysis, `analysisMode` must be `nil_agent_outreach`. The `players` array contains stats only; no player photos or team logos are collected by the current client or stored in MongoDB. The full five-player lineup and box score are supported. For backward compatibility, legacy requests without `analysisMode` may still include image inputs to generate flyer graphics, but uploaded image data and image-generation settings are not persisted. `topPerformer` remains an optional boolean accepted for legacy flyer selection. Older clients may submit `boxScore`; its stats are merged into the matching player and no separate box-score field is stored. Stats can use uppercase or lowercase keys. `events` is an optional array of play-by-play objects; the typed fields are `period`, `playerId`, `action`, `timestamp`, and `resultingScore`. Existing event properties are retained for older clients. `metadata` optionally stores `testMode` and `verifiedForLicensing` booleans. `teamId` values identify corresponding Team and Player records. The team name and roster are stored under `gameData`; lifecycle dates are stored under `timestamps`. In MongoDB, the team is stored at `gameData.teamName`, and `gameData.players` is keyed by player name. Each player entry contains that player's jersey and stats; `firstName` and `lastName` are not stored separately. Each event is keyed by its action exactly as submitted—for example, `gameData.events.PTS_2` contains the event object. Repeated actions get numbered suffixes. The API continues to accept and return `players` and `events` as arrays. The API limits the complete stored game payload to 14 MB to stay safely below MongoDB's 16 MB document limit. Legacy two-team request payloads are still accepted and normalized to the single-team document shape. The saved `gameId` is a readable location-and-timestamp identifier; `idempotencyKey` remains the unique key used to safely retry finalization.
 
-To request NIL agent outreach analysis, set `analysisMode` to `nil_agent_outreach`. The request still includes the full game payload, including every player's stats and the event history; `teamLogo` and player photos remain optional and are stored with the game, but are not sent to OpenAI. The API builds a separate evidence-based input for each roster player using their stats, game details, event actions, and clutch context, then returns one result per player with exactly three takeaway fields: `clutchProduction`, `efficiencyAndDecisionMaking`, and `leverageAngle`. Each value is either a supported string or `null` when the game data does not support a takeaway. This mode does not generate flyer graphics. Omitting `analysisMode` keeps the legacy graphics behavior.
+To request NIL agent outreach analysis, set `analysisMode` to `nil_agent_outreach`. The request includes every player's stats and the event history, with no image data. The API builds a separate evidence-based input for each roster player using their stats, game details, event actions, and clutch context, then returns one result per player with exactly three takeaway fields: `clutchProduction`, `efficiencyAndDecisionMaking`, and `leverageAngle`. Each value is either a supported string or `null` when the game data does not support a takeaway. This mode does not generate flyer graphics. Omitting `analysisMode` keeps the legacy graphics behavior.
 
 Example response in takeaway mode:
 
@@ -245,7 +234,7 @@ Single-game stats deterministically set the visual tier before the prompt is sen
 | Tier 2 — En Fuego | 12+ points, 6+ assists, or a double-double in points/rebounds/assists | Dark-mode overlay, neon-lime (`#CCFF00`) diagonal accents, motion-blur highlights, and a STAT BREAKOUT badge |
 | Tier 3 — King of the Court | 18+ points or `topPerformer: true` | Obsidian canvas (`#050505`), chrome/gold text, subtle crown motifs, and dynamic magazine-cover border breaks |
 
-Tier 3 takes precedence when a player qualifies for multiple tiers. Ranking remains points, then rebounds, then assists, descending; ties retain incoming player order. OpenAI generates the complete flyer image, which the backend saves directly without local image composition. Uploaded player photos and team logos are saved with the game in MongoDB; generated JPEGs are written to `output/` (ignored by git) and served at `/output/<filename>` for preview and `/api/games/flyers/<filename>/download` as an attachment. Flyer URLs are appended to `media.generatedMedia` after image generation succeeds. Set `PUBLIC_BASE_URL` to the externally reachable HTTPS API origin.
+Tier 3 takes precedence when a player qualifies for multiple tiers. Ranking remains points, then rebounds, then assists, descending; ties retain incoming player order. OpenAI generates the complete flyer image, which the backend saves directly without local image composition. Uploaded player photos and team logos used for legacy generation are not stored with the game; generated JPEGs are written to `output/` (ignored by git) and served at `/output/<filename>` for preview and `/api/games/flyers/<filename>/download` as an attachment. Flyer URLs are appended to `media.generatedMedia` after image generation succeeds. Set `PUBLIC_BASE_URL` to the externally reachable HTTPS API origin.
 
 Because the full flyer typography and logo placement are generated by an image model, text, statistics, and logos may not render perfectly every time. Review generated flyers before sharing them when exact typography or score accuracy is essential.
 

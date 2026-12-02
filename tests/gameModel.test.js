@@ -3,8 +3,32 @@ import assert from 'node:assert/strict';
 import Game from '../src/models/Game.js';
 import Player from '../src/models/Player.js';
 import Team from '../src/models/Team.js';
+import { omitStoredImages } from '../src/services/gamePersistence.js';
 
-test('game schema stores reference images and image-generation settings', () => {
+test('game responses omit previously stored image fields', () => {
+  const game = omitStoredImages({
+    teamLogo: 'legacy-logo',
+    imageGeneration: { prompt: 'legacy prompt' },
+    gameData: {
+      players: {
+        Marcus: { id: 'p1', photo: 'legacy-photo', photos: ['legacy-photo-2'], PTS: 14 },
+      },
+    },
+    media: {
+      players: [{ playerId: 'p1', photos: ['legacy-photo'] }],
+      team: { logo: 'legacy-logo' },
+      generatedMedia: [],
+    },
+  });
+
+  assert.equal(game.teamLogo, undefined);
+  assert.equal(game.imageGeneration, undefined);
+  assert.deepEqual(game.gameData.players, [{ id: 'p1', PTS: 14 }]);
+  assert.equal(game.media.players, undefined);
+  assert.equal(game.media.team, undefined);
+});
+
+test('game schema does not store uploaded images or image-generation settings', () => {
   const game = new Game({
     gameId: 'game-101',
     location: 'Marietta Rec League',
@@ -61,14 +85,13 @@ test('game schema stores reference images and image-generation settings', () => 
   });
 
   assert.equal(game.validateSync(), undefined);
-  assert.equal(game.media.team.logo, 'data:image/png;base64,aGVsbG8=');
-  assert.equal(game.media.players[0].photos.length, 3);
+  assert.equal(game.media.team, undefined);
+  assert.equal(game.media.players, undefined);
   assert.equal(game.gameData.players.Marcus.firstName, undefined);
   assert.equal(game.gameData.players.Marcus.lastName, undefined);
   assert.equal(game.gameData.players.Marcus.PTS, 14);
   assert.equal(game.gameData.players.Marcus.teamId, 'red-team');
-  assert.equal(game.media.players.length, 1);
-  assert.equal(game.media.imageGeneration.prompt, 'Arena spotlight');
+  assert.equal(game.media.imageGeneration, undefined);
   assert.equal(game.createdAt, undefined);
   assert.equal(Game.schema.path('gameData.players').instance, 'Mixed');
   assert.equal(Game.schema.path('gameData.events').instance, 'Map');
@@ -146,32 +169,6 @@ test('game schema stores player stats, play-by-play events, and generated media'
     },
   });
 
-  test('game schema accepts the variable one-to-three photo payload from the frontend', () => {
-    const game = new Game({
-      gameId: 'game-103',
-      location: 'ScoreKings Arena',
-      timestamps: { createdAt: new Date(), updatedAt: new Date() },
-      gameData: {
-        teamName: 'Red Team',
-        players: [{
-          id: 'player-1',
-          team: 'Team A',
-          jersey: '3',
-          name: 'Marcus',
-          pts: 4,
-          reb: 0,
-          ast: 0,
-          stl: 0,
-          blk: 0,
-          to: 0,
-        }],
-      },
-      media: { players: [{ playerId: 'player-1', photos: ['one', 'two'] }] },
-    });
-
-    assert.equal(game.validateSync(), undefined);
-  });
-
   assert.equal(game.validateSync(), undefined);
   assert.equal(game.gameData.players.Marcus.PTS, 14);
   assert.equal(game.gameData.players.Marcus.PLUS_MINUS, -3);
@@ -179,6 +176,33 @@ test('game schema stores player stats, play-by-play events, and generated media'
   assert.equal(game.gameData.events.get('shot_made').type, 'shot_made');
   assert.equal(game.media.generatedMedia[0].downloadUrl, 'https://api.example.com/flyer/download');
   assert.equal(game.gameData.teamName, 'Red Team');
+});
+
+test('game schema drops legacy photo fields', () => {
+  const game = new Game({
+    gameId: 'game-103',
+    location: 'ScoreKings Arena',
+    timestamps: { createdAt: new Date(), updatedAt: new Date() },
+    gameData: {
+      teamName: 'Red Team',
+      players: [{
+        id: 'player-1',
+        team: 'Team A',
+        jersey: '3',
+        name: 'Marcus',
+        pts: 4,
+        reb: 0,
+        ast: 0,
+        stl: 0,
+        blk: 0,
+        to: 0,
+      }],
+    },
+    media: { players: [{ playerId: 'player-1', photos: ['one', 'two'] }] },
+  });
+
+  assert.equal(game.validateSync(), undefined);
+  assert.equal(game.media.players, undefined);
 });
 
 test('player and team schemas expose the identifiers and metric fields used by the API', () => {
@@ -195,7 +219,7 @@ test('player and team schemas expose the identifiers and metric fields used by t
   assert.equal(player.validateSync(), undefined);
   assert.equal(team.validateSync(), undefined);
   assert.equal(player.careerStats.pts, 14);
-  assert.equal(team.logoUrl, 'https://cdn.example.com/red.png');
+  assert.equal(team.logoUrl, undefined);
 });
 
 test('game and player schemas store licensing metadata and typed play-by-play fields', () => {

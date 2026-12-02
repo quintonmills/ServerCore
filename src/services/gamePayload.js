@@ -122,19 +122,7 @@ export function createGamePayload(payload) {
     },
     metadata: payload.metadata || {},
     media: {
-      team: {
-        ...(team?.logo ? { logo: team.logo } : {}),
-        ...(team?.logoUrl ? { logoUrl: team.logoUrl } : {}),
-      },
-      players: payload.players
-        .filter((player) => player.photo || player.photos)
-        .map((player) => ({
-          playerId: player.id,
-          ...(player.photo ? { photo: player.photo } : {}),
-          ...(player.photos ? { photos: player.photos } : {}),
-        })),
       generatedMedia: [],
-      imageGeneration,
     },
   };
 

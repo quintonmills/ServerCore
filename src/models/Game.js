@@ -1,22 +1,5 @@
 import mongoose from 'mongoose';
 
-const imageGenerationSchema = new mongoose.Schema(
-  {
-    prompt: { type: String, maxlength: 1000 },
-    size: { type: String, enum: ['1024x1024', '1024x1536', '1536x1024', 'auto'] },
-    quality: { type: String, enum: ['low', 'medium', 'high', 'auto'] },
-  },
-  { _id: false },
-);
-
-const mediaTeamSchema = new mongoose.Schema(
-  {
-    logo: { type: String, maxlength: 7 * 1024 * 1024 },
-    logoUrl: { type: String, maxlength: 2048 },
-  },
-  { _id: false },
-);
-
 const playByPlayEventSchema = new mongoose.Schema(
   {
     period: { type: mongoose.Schema.Types.Mixed },
@@ -38,19 +21,6 @@ const generatedMediaSchema = new mongoose.Schema(
     publicUrl: { type: String, required: true, maxlength: 2048 },
     downloadUrl: { type: String, required: true, maxlength: 2048 },
     generatedAt: { type: Date, default: Date.now },
-  },
-  { _id: false },
-);
-
-const playerMediaSchema = new mongoose.Schema(
-  {
-    playerId: { type: String, required: true, maxlength: 100 },
-    photo: { type: String, maxlength: 7 * 1024 * 1024 },
-    photos: {
-      type: [{ type: String, maxlength: 7 * 1024 * 1024 }],
-      default: undefined,
-      validate: (images) => images.length >= 1 && images.length <= 3,
-    },
   },
   { _id: false },
 );
@@ -77,12 +47,7 @@ const gameSchema = new mongoose.Schema(
       events: { type: Map, of: playByPlayEventSchema, default: () => new Map() },
     },
     media: {
-      team: { type: mediaTeamSchema, default: () => ({}) },
-      teamA: { type: mediaTeamSchema, default: undefined },
-      teamB: { type: mediaTeamSchema, default: undefined },
-      players: { type: [playerMediaSchema], default: [] },
       generatedMedia: { type: [generatedMediaSchema], default: [] },
-      imageGeneration: { type: imageGenerationSchema },
     },
     metadata: {
       testMode: { type: Boolean, default: false },

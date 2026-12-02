@@ -4,7 +4,6 @@ const teamSchema = new mongoose.Schema(
   {
     teamId: { type: String, required: true, maxlength: 100 },
     name: { type: String, required: true, maxlength: 200 },
-    logoUrl: { type: String, maxlength: 2048 },
   },
   { timestamps: true, versionKey: false },
 );

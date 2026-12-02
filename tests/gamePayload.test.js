@@ -25,5 +25,5 @@ test('creates a game payload with a default location and no team media', () => {
   assert.equal(team, undefined);
   assert.equal(gamePayload.location, 'game');
   assert.equal(gamePayload.gameId, 'game-20260102-030405000Z');
-  assert.deepEqual(gamePayload.media.team, {});
+  assert.deepEqual(gamePayload.media, { generatedMedia: [] });
 });

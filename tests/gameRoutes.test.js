@@ -137,7 +137,8 @@ test('finalize returns three takeaways for every player without generating graph
   const app = createTestApp({
     GameModel: {
       async findOneAndUpdate(_filter, update) {
-        savedGame = { ...update.$set, _id: 'takeaway-game' };
+        savedGame = applyGameUpdate(null, update);
+        savedGame._id = 'takeaway-game';
         return savedGame;
       },
     },
@@ -233,6 +234,10 @@ test('finalize stores a readable game ID and returns generated graphics', async 
       assert.deepEqual(update.$unset, {
         'media.teamA': '',
         'media.teamB': '',
+        'media.team': '',
+        'media.players': '',
+        'media.imageGeneration': '',
+        imageGeneration: '',
       });
       assert.deepEqual(filter, { idempotencyKey: 'finalize-request-101' });
       assert.deepEqual(options, {
@@ -332,20 +337,21 @@ test('finalize stores a readable game ID and returns generated graphics', async 
       assert.equal(savedPayload.metadata.verifiedForLicensing, true);
       assert.equal(statUpdates[0].update.$set.teamId, 'red-team');
       assert.equal(teamUpdates.length, 1);
+      assert.deepEqual(teamUpdates[0].update, {
+        $set: { name: 'Red Team' },
+        $unset: { logoUrl: '' },
+      });
       assert.equal(savedPayload.gameData.teamName, 'Red Team');
       assert.deepEqual(Object.keys(savedPayload.gameData).sort(), [
         'events',
         'players',
         'teamName',
       ]);
-      assert.deepEqual(savedPayload['media.players'][0].photos, multiPlayerPayload.players[0].photos);
-      assert.equal(savedPayload['media.team'].logo, multiPlayerPayload.teamLogo);
-      assert.deepEqual(savedPayload['media.imageGeneration'], {
-        ...multiPlayerPayload.imageGeneration,
-        size: '1024x1536',
-      });
+      assert.equal(savedPayload.media, undefined);
       assert.equal(body.game.gameData.players[0].photos, undefined);
-      assert.equal(body.game.media.team.logo, undefined);
+      assert.equal(body.game.media.team, undefined);
+      assert.equal(body.game.media.players, undefined);
+      assert.equal(body.game.media.imageGeneration, undefined);
       assert.equal(renderedPlayers.length, 3);
 
       const downloadUrl = new URL(body.graphics[0].downloadUrl);
@@ -495,7 +501,7 @@ test('persists game history when optional flyer photos or team logos are not sup
     assert.equal(response.status, 200);
     assert.equal(body.game._id, 'saved-without-flyer');
     assert.deepEqual(body.graphics, []);
-    assert.equal(savedPayload.gameData.players.Marcus.photos, undefined);
+    assert.equal(savedPayload.media, undefined);
     assert.equal(savedPayload.status, 'COMPLETED');
     assert.equal(savedPayload.idempotencyKey, 'game-101');
     assert.equal(savedPayload['timestamps.startedAt'], incompletePayload.startedAt);
