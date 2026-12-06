@@ -46,10 +46,14 @@ export function parseRasterImageDataUrl(dataUrl, fieldName = 'Image') {
     buffer.length > maxImageBytes ||
     buffer.toString('base64') !== encodedImage
   ) {
-    throw new InvalidImageAssetError(`${fieldName} contains invalid base64 data or exceeds the 5 MB limit.`);
+    throw new InvalidImageAssetError(
+      `${fieldName} contains invalid base64 data or exceeds the 5 MB limit.`,
+    );
   }
   if (!signatures[mimeType](buffer)) {
-    throw new InvalidImageAssetError(`${fieldName} contents do not match the declared ${mimeType} format.`);
+    throw new InvalidImageAssetError(
+      `${fieldName} contents do not match the declared ${mimeType} format.`,
+    );
   }
 
   return { buffer, mimeType, extension: mimeType.slice('image/'.length) };

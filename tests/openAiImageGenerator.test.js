@@ -1,9 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  createGeneratedJpegBuffer,
-  createRasterImageDataUrl,
-} from './rasterImageFixtures.js';
+import { createGeneratedJpegBuffer, createRasterImageDataUrl } from './rasterImageFixtures.js';
 import { generateFlyerImage } from '../src/services/openAiImageGenerator.js';
 
 test('uses the flyer example for art direction alongside player and team references', async () => {
@@ -72,24 +69,30 @@ test('uses the flyer example for art direction alongside player and team referen
   assert.match(form.get('prompt'), /Do not copy its text, numbers, athlete/);
   assert.match(form.get('prompt'), /TIER 2 "En Fuego".*#CCFF00.*STAT BREAKOUT/s);
   assert.doesNotMatch(form.get('prompt'), /King of the Court/);
-  assert.match(form.get('prompt'), /one complete, original portrait-format basketball achievement flyer/);
+  assert.match(
+    form.get('prompt'),
+    /one complete, original portrait-format basketball achievement flyer/,
+  );
   assert.match(form.get('prompt'), /Keep the established baseline composition/);
-  assert.match(form.get('prompt'), /Create exactly one prominent, realistic head-and-shoulders portrait/);
+  assert.match(
+    form.get('prompt'),
+    /Create exactly one prominent, realistic head-and-shoulders portrait/,
+  );
   assert.match(form.get('prompt'), /do not depict a full body/);
   assert.match(form.get('prompt'), /without inferring or changing their gender or body type/);
   assert.doesNotMatch(form.get('prompt'), /dynamic full-body basketball pose/);
-  assert.match(form.get('prompt'), /Display the exact featured stat as "POINTS" and the amount "14"/);
+  assert.match(
+    form.get('prompt'),
+    /Display the exact featured stat as "POINTS" and the amount "14"/,
+  );
   assert.match(form.get('prompt'), /This is the only statistic to include/);
   assert.match(form.get('prompt'), /Do not add any other statistics/);
   const references = form.getAll('image[]');
   assert.equal(references.length, 5);
-  assert.deepEqual(references.map((reference) => reference.type), [
-    'image/png',
-    'image/png',
-    'image/jpeg',
-    'image/webp',
-    'image/jpeg',
-  ]);
+  assert.deepEqual(
+    references.map((reference) => reference.type),
+    ['image/png', 'image/png', 'image/jpeg', 'image/webp', 'image/jpeg'],
+  );
   assert.equal(references[0].size, Buffer.from(templateImage.split(',')[1], 'base64').length);
   assert.deepEqual(
     references.slice(1, 4).map((reference) => reference.size),
@@ -144,13 +147,7 @@ test('injects deterministic theme tokens for each performance tier before the AP
     },
   ];
 
-  for (const {
-    player: stats,
-    expected,
-    unexpected,
-    featured,
-    notFeatured,
-  } of cases) {
+  for (const { player: stats, expected, unexpected, featured, notFeatured } of cases) {
     let submittedPrompt;
     await generateFlyerImage({
       player: {
@@ -224,9 +221,12 @@ test('features rebounds for a rebound double-double and points for other perform
       },
     });
 
-    assert.match(prompt, new RegExp(
-      `Display the exact featured stat as "${stats.label}" and the amount "${stats.value}"`,
-    ));
+    assert.match(
+      prompt,
+      new RegExp(
+        `Display the exact featured stat as "${stats.label}" and the amount "${stats.value}"`,
+      ),
+    );
   }
 });
 
@@ -234,7 +234,14 @@ test('reports OpenAI API failures and missing generated image content', async ()
   const playerImage = createRasterImageDataUrl('webp');
   const teamLogoImage = createRasterImageDataUrl('png');
   const args = {
-    player: { name: 'Marcus', jersey: '3', team: 'Team A', pts: 14, reb: 5, ast: 3 },
+    player: {
+      name: 'Marcus',
+      jersey: '3',
+      team: 'Team A',
+      pts: 14,
+      reb: 5,
+      ast: 3,
+    },
     game: { teamA: { name: 'Red Team' }, teamB: { name: 'Blue Team' } },
     playerImage,
     teamLogoImage,
@@ -248,7 +255,9 @@ test('reports OpenAI API failures and missing generated image content', async ()
         ok: false,
         status: 429,
         async json() {
-          return { error: { type: 'rate_limit_error', message: 'rate limited' } };
+          return {
+            error: { type: 'rate_limit_error', message: 'rate limited' },
+          };
         },
       }),
     }),
@@ -272,7 +281,9 @@ test('reports OpenAI API failures and missing generated image content', async ()
       fetchImplementation: async () => ({
         ok: true,
         async json() {
-          return { data: [{ b64_json: Buffer.from('not an image').toString('base64') }] };
+          return {
+            data: [{ b64_json: Buffer.from('not an image').toString('base64') }],
+          };
         },
       }),
     }),
@@ -287,7 +298,14 @@ test('logs concise provider details for rejected image-generation requests', asy
 
   await assert.rejects(
     generateFlyerImage({
-      player: { name: 'Marcus', jersey: '3', team: 'Team A', pts: 14, reb: 5, ast: 3 },
+      player: {
+        name: 'Marcus',
+        jersey: '3',
+        team: 'Team A',
+        pts: 14,
+        reb: 5,
+        ast: 3,
+      },
       game: { teamA: { name: 'Red Team' }, teamB: { name: 'Blue Team' } },
       playerImage,
       teamLogoImage,
@@ -314,16 +332,18 @@ test('logs concise provider details for rejected image-generation requests', asy
     /image-generation service returned HTTP 400/,
   );
 
-  assert.deepEqual(loggedErrors, [[
-    'Image generation request failed',
-    {
-      requestId: undefined,
-      statusCode: 400,
-      type: 'invalid_request_error',
-      code: 'unsupported_value',
-      providerMessage: 'Invalid image dimensions',
-    },
-  ]]);
+  assert.deepEqual(loggedErrors, [
+    [
+      'Image generation request failed',
+      {
+        requestId: undefined,
+        statusCode: 400,
+        type: 'invalid_request_error',
+        code: 'unsupported_value',
+        providerMessage: 'Invalid image dimensions',
+      },
+    ],
+  ]);
 });
 
 test('sends flyer, player, and team references for legacy player input', async () => {
@@ -332,7 +352,14 @@ test('sends flyer, player, and team references for legacy player input', async (
   let submittedFiles;
 
   await generateFlyerImage({
-    player: { name: 'Marcus', jersey: '3', team: 'Team A', pts: 14, reb: 5, ast: 3 },
+    player: {
+      name: 'Marcus',
+      jersey: '3',
+      team: 'Team A',
+      pts: 14,
+      reb: 5,
+      ast: 3,
+    },
     game: { teamA: { name: 'Red Team' }, teamB: { name: 'Blue Team' } },
     playerImage: image,
     teamLogoImage: image,
@@ -349,9 +376,8 @@ test('sends flyer, player, and team references for legacy player input', async (
   });
 
   assert.equal(submittedFiles.length, 3);
-  assert.deepEqual(submittedFiles.map((file) => file.type), [
-    'image/png',
-    'image/webp',
-    'image/webp',
-  ]);
+  assert.deepEqual(
+    submittedFiles.map((file) => file.type),
+    ['image/png', 'image/webp', 'image/webp'],
+  );
 });

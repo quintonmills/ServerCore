@@ -129,12 +129,43 @@ const boxScoreFields = new Set([
   'plusMinus',
 ]);
 const statFields = [
-  'PTS', 'REB', 'AST', 'STL', 'BLK', 'TOV', 'TO', 'MIN',
-  'FG', 'FGA', 'FG3', 'FG3A', 'FT', 'FTA',
-  'FG3M', '3PA', 'FTM', 'FGM', '3PM',
-  'pts', 'reb', 'ast', 'stl', 'blk', 'to', 'min',
-  'fg', 'fga', 'fg3', 'fg3a', 'ft', 'fta',
-  'fg3m', '3pa', 'ftm', 'fgm', '3pm',
+  'PTS',
+  'REB',
+  'AST',
+  'STL',
+  'BLK',
+  'TOV',
+  'TO',
+  'MIN',
+  'FG',
+  'FGA',
+  'FG3',
+  'FG3A',
+  'FT',
+  'FTA',
+  'FG3M',
+  '3PA',
+  'FTM',
+  'FGM',
+  '3PM',
+  'pts',
+  'reb',
+  'ast',
+  'stl',
+  'blk',
+  'to',
+  'min',
+  'fg',
+  'fga',
+  'fg3',
+  'fg3a',
+  'ft',
+  'fta',
+  'fg3m',
+  '3pa',
+  'ftm',
+  'fgm',
+  '3pm',
   'OREB',
   'DREB',
   'PF',
@@ -146,13 +177,7 @@ const statFields = [
 ];
 const statFieldSet = new Set(statFields);
 const maxGameDocumentBytes = 14 * 1024 * 1024;
-const takeawayPayloadFields = new Set([
-  'playerId',
-  'playerName',
-  'stats',
-  'events',
-  'timestamps',
-]);
+const takeawayPayloadFields = new Set(['playerId', 'playerName', 'stats', 'events', 'timestamps']);
 const takeawayEventFields = new Set([
   'period',
   'action',
@@ -255,7 +280,8 @@ function validatePlayer(player, path, errors) {
 
   checkUnknownFields(player, playerFields, `${path}.`, errors);
   checkString(player.id, `${path}.id`, errors, 100);
-  if (player.firstName !== undefined) checkString(player.firstName, `${path}.firstName`, errors, 100);
+  if (player.firstName !== undefined)
+    checkString(player.firstName, `${path}.firstName`, errors, 100);
   if (player.lastName !== undefined) checkString(player.lastName, `${path}.lastName`, errors, 100);
   if (player.teamId !== undefined) checkString(player.teamId, `${path}.teamId`, errors, 100);
   checkString(player.jersey, `${path}.jersey`, errors, 10);
@@ -328,10 +354,10 @@ function validateMetadata(metadata, errors) {
     }
   }
   for (const field of metadataTimestampFields) {
-    if (metadata[field] !== undefined && (
-      typeof metadata[field] !== 'string' ||
-      Number.isNaN(Date.parse(metadata[field]))
-    )) {
+    if (
+      metadata[field] !== undefined &&
+      (typeof metadata[field] !== 'string' || Number.isNaN(Date.parse(metadata[field])))
+    ) {
       errors.push(`metadata.${field} must be a valid date string`);
     }
   }
@@ -353,17 +379,19 @@ function validateEvent(event, path, errors) {
     return;
   }
 
-  if (event.period !== undefined &&
-      !(typeof event.period === 'string' && event.period.trim()) &&
-      !(typeof event.period === 'number' && Number.isFinite(event.period))) {
+  if (
+    event.period !== undefined &&
+    !(typeof event.period === 'string' && event.period.trim()) &&
+    !(typeof event.period === 'number' && Number.isFinite(event.period))
+  ) {
     errors.push(`${path}.period must be a number or non-empty string`);
   }
   if (event.playerId !== undefined) checkString(event.playerId, `${path}.playerId`, errors, 100);
   if (event.action !== undefined) checkString(event.action, `${path}.action`, errors, 100);
-  if (event.timestamp !== undefined && (
-    typeof event.timestamp !== 'string' ||
-    Number.isNaN(Date.parse(event.timestamp))
-  )) {
+  if (
+    event.timestamp !== undefined &&
+    (typeof event.timestamp !== 'string' || Number.isNaN(Date.parse(event.timestamp)))
+  ) {
     errors.push(`${path}.timestamp must be a valid date string`);
   }
   if (event.resultingScore !== undefined) {
@@ -493,10 +521,10 @@ function validateSinglePlayerTakeawayPayload(payload) {
         }
       }
       checkNumber(event.points, `${path}.points`, errors);
-      if (event.timestamp !== undefined && (
-        typeof event.timestamp !== 'string' ||
-        Number.isNaN(Date.parse(event.timestamp))
-      )) {
+      if (
+        event.timestamp !== undefined &&
+        (typeof event.timestamp !== 'string' || Number.isNaN(Date.parse(event.timestamp)))
+      ) {
         errors.push(`${path}.timestamp must be a valid date string`);
       }
       for (const field of takeawayEventFields) {
@@ -509,7 +537,12 @@ function validateSinglePlayerTakeawayPayload(payload) {
   if (!isRecord(payload.timestamps)) {
     errors.push('timestamps must be an object');
   } else {
-    checkUnknownFields(payload.timestamps, new Set(['startedAt', 'completedAt']), 'timestamps.', errors);
+    checkUnknownFields(
+      payload.timestamps,
+      new Set(['startedAt', 'completedAt']),
+      'timestamps.',
+      errors,
+    );
     for (const field of ['startedAt', 'completedAt']) {
       if (
         typeof payload.timestamps[field] !== 'string' ||
@@ -554,7 +587,8 @@ export function validateGamePayload(payload) {
     checkString(payload.teamName, 'teamName', errors, 200);
     if (payload.teamId !== undefined) checkString(payload.teamId, 'teamId', errors, 100);
     checkImageDataUrl(payload.teamLogo, 'teamLogo', errors);
-    if (payload.teamLogoUrl !== undefined) checkString(payload.teamLogoUrl, 'teamLogoUrl', errors, 2048);
+    if (payload.teamLogoUrl !== undefined)
+      checkString(payload.teamLogoUrl, 'teamLogoUrl', errors, 2048);
   } else {
     validateTeam(payload.teamA, 'teamA', errors);
     validateTeam(payload.teamB, 'teamB', errors);
@@ -567,10 +601,10 @@ export function validateGamePayload(payload) {
   }
   validateTeams(payload.teams, errors);
   for (const field of ['startedAt', 'completedAt']) {
-    if (payload[field] !== undefined && (
-      typeof payload[field] !== 'string' ||
-      Number.isNaN(Date.parse(payload[field]))
-    )) {
+    if (
+      payload[field] !== undefined &&
+      (typeof payload[field] !== 'string' || Number.isNaN(Date.parse(payload[field])))
+    ) {
       errors.push(`${field} must be a valid date string`);
     }
   }

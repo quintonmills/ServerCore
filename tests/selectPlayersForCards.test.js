@@ -13,7 +13,10 @@ test('selects up to five impressive stat lines ranked by points, rebounds, then 
     { id: 'ordinary', pts: 17, reb: 4, ast: 2 },
   ];
 
-  assert.deepEqual(selectPlayersForCards(players).map((player) => player.id), ['b', 'f', 'a', 'ordinary', 'c']);
+  assert.deepEqual(
+    selectPlayersForCards(players).map((player) => player.id),
+    ['b', 'f', 'a', 'ordinary', 'c'],
+  );
 });
 
 test('does not mutate input and skips players without impressive stats', () => {
@@ -24,7 +27,10 @@ test('does not mutate input and skips players without impressive stats', () => {
   ];
   const original = structuredClone(players);
 
-  assert.deepEqual(selectPlayersForCards(players).map((player) => player.id), ['c']);
+  assert.deepEqual(
+    selectPlayersForCards(players).map((player) => player.id),
+    ['c'],
+  );
   assert.deepEqual(players, original);
 });
 
@@ -34,5 +40,8 @@ test('selects a top performer even without a standard stat threshold', () => {
     { id: 'top-performer', pts: 11, reb: 3, ast: 2, topPerformer: true },
   ];
 
-  assert.deepEqual(selectPlayersForCards(players).map((player) => player.id), ['top-performer']);
+  assert.deepEqual(
+    selectPlayersForCards(players).map((player) => player.id),
+    ['top-performer'],
+  );
 });

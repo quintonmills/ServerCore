@@ -4,9 +4,8 @@ import Game from '../src/models/Game.js';
 import { eventsByAction } from '../src/utils/eventsByAction.js';
 import logger, { serializeError } from '../src/logger.js';
 
-const mongoUri = process.env.MONGO_URI
-  || process.env.MONGODB_URI
-  || 'mongodb://127.0.0.1:27017/scorekings';
+const mongoUri =
+  process.env.MONGO_URI || process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/scorekings';
 
 async function migrateEvents() {
   let migrated = 0;

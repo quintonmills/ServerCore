@@ -46,10 +46,10 @@ export function errorHandler(error, request, response, next) {
         status === 404
           ? 'Resource not found'
           : status >= 500 && !knownImageError
-          ? 'An internal server error occurred'
-          : error?.type === 'entity.parse.failed'
-            ? 'Request body must contain valid JSON'
-            : error?.message || 'An internal server error occurred',
+            ? 'An internal server error occurred'
+            : error?.type === 'entity.parse.failed'
+              ? 'Request body must contain valid JSON'
+              : error?.message || 'An internal server error occurred',
     },
   };
   if (error?.type === 'entity.too.large') {

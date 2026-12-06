@@ -1,9 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  createGamePayload,
-  getCanonicalPlayers,
-} from '../src/services/gamePayload.js';
+import { createGamePayload, getCanonicalPlayers } from '../src/services/gamePayload.js';
 
 test('canonicalizes players when the game has no optional team', () => {
   const [player] = getCanonicalPlayers({

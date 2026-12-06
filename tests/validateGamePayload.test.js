@@ -27,13 +27,15 @@ const singlePlayerTakeawayPayload = {
   playerId: 'p1',
   playerName: 'Nuke',
   stats: { PTS: 5, REB: 0, AST: 1, STL: 0, BLK: 1, TOV: 0 },
-  events: [{
-    period: 'Q1',
-    action: 'PTS_3',
-    points: 3,
-    timestamp: '2026-12-02T21:39:56.094Z',
-    gameClockSeconds: 1,
-  }],
+  events: [
+    {
+      period: 'Q1',
+      action: 'PTS_3',
+      points: 3,
+      timestamp: '2026-12-02T21:39:56.094Z',
+      gameClockSeconds: 1,
+    },
+  ],
   timestamps: {
     startedAt: '2026-12-02T21:39:44.455Z',
     completedAt: '2026-12-02T21:50:08.957Z',
@@ -66,9 +68,11 @@ test('rejects event point values that do not match the recorded action', () => {
   const payload = structuredClone(singlePlayerTakeawayPayload);
   payload.events[0].points = 2;
 
-  assert.ok(validateGamePayload(payload).some((error) =>
-    error.includes('events[0].points must match the value for events[0].action'),
-  ));
+  assert.ok(
+    validateGamePayload(payload).some((error) =>
+      error.includes('events[0].points must match the value for events[0].action'),
+    ),
+  );
 });
 
 test('accepts the frontend game-finalization payload without quarter, clock, or date', () => {
@@ -81,9 +85,11 @@ test('accepts a bounded optional idempotency key', () => {
   assert.deepEqual(validateGamePayload(payload), []);
 
   payload.idempotencyKey = ' ';
-  assert.ok(validateGamePayload(payload).some((error) =>
-    error.includes('idempotencyKey must be a non-empty string'),
-  ));
+  assert.ok(
+    validateGamePayload(payload).some((error) =>
+      error.includes('idempotencyKey must be a non-empty string'),
+    ),
+  );
 });
 
 test('continues accepting the previous two-team request shape', () => {
@@ -101,9 +107,11 @@ test('accepts an optional boolean top-performer flag and rejects other types', (
   assert.deepEqual(validateGamePayload(payload), []);
 
   payload.players[0].topPerformer = 'true';
-  assert.ok(validateGamePayload(payload).some((error) =>
-    error.includes('players[0].topPerformer must be a boolean'),
-  ));
+  assert.ok(
+    validateGamePayload(payload).some((error) =>
+      error.includes('players[0].topPerformer must be a boolean'),
+    ),
+  );
 });
 
 test('accepts game history fields and nested or flattened box-score metrics', () => {
@@ -125,13 +133,15 @@ test('accepts game history fields and nested or flattened box-score metrics', ()
 
 test('validates structured play-by-play events and licensing metadata', () => {
   const payload = structuredClone(validPayload);
-  payload.events = [{
-    period: 'Q1',
-    playerId: 'p1',
-    action: 'PTS_2',
-    timestamp: '2026-10-26T12:00:00.000Z',
-    resultingScore: { teamA: 2, teamB: 0 },
-  }];
+  payload.events = [
+    {
+      period: 'Q1',
+      playerId: 'p1',
+      action: 'PTS_2',
+      timestamp: '2026-10-26T12:00:00.000Z',
+      resultingScore: { teamA: 2, teamB: 0 },
+    },
+  ];
   payload.metadata = {
     testMode: false,
     verifiedForLicensing: true,
@@ -203,10 +213,7 @@ test('validates uploaded image data URLs and image-generation options', () => {
 
 test('accepts one to three player reference photos and rejects empty or oversized arrays', () => {
   const payload = structuredClone(validPayload);
-  payload.players[0].photos = [
-    createRasterImageDataUrl('png'),
-    createRasterImageDataUrl('jpeg'),
-  ];
+  payload.players[0].photos = [createRasterImageDataUrl('png'), createRasterImageDataUrl('jpeg')];
   assert.deepEqual(validateGamePayload(payload), []);
 
   payload.players[0].photos = [];

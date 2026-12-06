@@ -53,18 +53,18 @@ async function loadTemplateReference(templateImage) {
     );
   } catch (error) {
     if (!(error instanceof InvalidImageAssetError)) throw error;
-    throw new ImageGenerationError('The configured flyer style reference is not a valid raster image.');
+    throw new ImageGenerationError(
+      'The configured flyer style reference is not a valid raster image.',
+    );
   }
 }
 
 function buildPrompt(player, game, extraPrompt, playerImageCount, tier) {
   const teams = game.gameData || game;
-  const teamName = teams.teamName
-    || (player.team === 'Team A' ? teams.teamA?.name : teams.teamB?.name);
+  const teamName =
+    teams.teamName || (player.team === 'Team A' ? teams.teamA?.name : teams.teamB?.name);
   const isReboundDoubleDouble =
-    player.reb >= 10 &&
-    player.pts < 18 &&
-    (player.pts >= 10 || player.ast >= 10);
+    player.reb >= 10 && player.pts < 18 && (player.pts >= 10 || player.ast >= 10);
   const featuredStat = isReboundDoubleDouble
     ? { label: 'REBOUNDS', value: player.reb }
     : { label: 'POINTS', value: player.pts };
@@ -82,7 +82,9 @@ function buildPrompt(player, game, extraPrompt, playerImageCount, tier) {
   ];
 
   if (extraPrompt) {
-    instructions.push(`Optional additional art direction, if compatible with the fixed player details and design constraints: ${extraPrompt}`);
+    instructions.push(
+      `Optional additional art direction, if compatible with the fixed player details and design constraints: ${extraPrompt}`,
+    );
   }
 
   if (tier === 3) {
@@ -125,9 +127,11 @@ export async function generateFlyerImage({
   }
 
   const [playerReferences, teamLogoReference, templateReference] = await Promise.all([
-    Promise.all(suppliedPlayerImages.map((image, index) =>
-      validateRasterImageDataUrl(image, `Player photo ${index + 1}`),
-    )),
+    Promise.all(
+      suppliedPlayerImages.map((image, index) =>
+        validateRasterImageDataUrl(image, `Player photo ${index + 1}`),
+      ),
+    ),
     validateRasterImageDataUrl(teamLogoImage, 'Team logo'),
     loadTemplateReference(templateImage),
   ]);

@@ -15,7 +15,12 @@ test('game responses omit location, status, metadata, and media fields', () => {
     imageGeneration: { prompt: 'legacy prompt' },
     gameData: {
       players: {
-        Marcus: { id: 'p1', photo: 'legacy-photo', photos: ['legacy-photo-2'], PTS: 14 },
+        Marcus: {
+          id: 'p1',
+          photo: 'legacy-photo',
+          photos: ['legacy-photo-2'],
+          PTS: 14,
+        },
       },
     },
     media: {
@@ -75,14 +80,16 @@ test('game schema omits location, status, metadata, and media', () => {
     },
     media: {
       team: { logo: 'data:image/png;base64,aGVsbG8=' },
-      players: [{
-        playerId: 'p1',
-        photos: [
-          'data:image/jpeg;base64,aGVsbG8=',
-          'data:image/jpeg;base64,aGVsbG8=',
-          'data:image/jpeg;base64,aGVsbG8=',
-        ],
-      }],
+      players: [
+        {
+          playerId: 'p1',
+          photos: [
+            'data:image/jpeg;base64,aGVsbG8=',
+            'data:image/jpeg;base64,aGVsbG8=',
+            'data:image/jpeg;base64,aGVsbG8=',
+          ],
+        },
+      ],
       imageGeneration: {
         prompt: 'Arena spotlight',
         size: '1024x1536',
@@ -125,12 +132,16 @@ test('game schema stores an optional idempotency key', () => {
 
   assert.equal(game.validateSync(), undefined);
   assert.equal(game.idempotencyKey, 'finalize-request-1');
-  assert.equal(Game.schema.indexes().some(([index, options]) =>
-    index.idempotencyKey === 1 && options.unique && options.sparse,
-  ), true);
-  assert.equal(Game.schema.indexes().some(([index, options]) =>
-    index.gameId === 1 && options.unique,
-  ), false);
+  assert.equal(
+    Game.schema
+      .indexes()
+      .some(([index, options]) => index.idempotencyKey === 1 && options.unique && options.sparse),
+    true,
+  );
+  assert.equal(
+    Game.schema.indexes().some(([index, options]) => index.gameId === 1 && options.unique),
+    false,
+  );
 });
 
 test('game schema accepts player-only takeaway records without team data', () => {
@@ -140,10 +151,24 @@ test('game schema accepts player-only takeaway records without team data', () =>
     timestamps: { createdAt: new Date(), updatedAt: new Date() },
     gameData: {
       players: {
-        Nuke: { id: 'p1', name: 'Nuke', PTS: 5, REB: 0, AST: 1, STL: 0, BLK: 1, TOV: 0 },
+        Nuke: {
+          id: 'p1',
+          name: 'Nuke',
+          PTS: 5,
+          REB: 0,
+          AST: 1,
+          STL: 0,
+          BLK: 1,
+          TOV: 0,
+        },
       },
       events: {
-        PTS_3: { period: 'Q1', action: 'PTS_3', points: 3, gameClockSeconds: 1 },
+        PTS_3: {
+          period: 'Q1',
+          action: 'PTS_3',
+          points: 3,
+          gameClockSeconds: 1,
+        },
       },
     },
   });
@@ -207,18 +232,20 @@ test('game schema drops legacy photo fields', () => {
     timestamps: { createdAt: new Date(), updatedAt: new Date() },
     gameData: {
       teamName: 'Red Team',
-      players: [{
-        id: 'player-1',
-        team: 'Team A',
-        jersey: '3',
-        name: 'Marcus',
-        pts: 4,
-        reb: 0,
-        ast: 0,
-        stl: 0,
-        blk: 0,
-        to: 0,
-      }],
+      players: [
+        {
+          id: 'player-1',
+          team: 'Team A',
+          jersey: '3',
+          name: 'Marcus',
+          pts: 4,
+          reb: 0,
+          ast: 0,
+          stl: 0,
+          blk: 0,
+          to: 0,
+        },
+      ],
     },
   });
 
@@ -235,7 +262,11 @@ test('player and team schemas expose the identifiers and metric fields used by t
     teamId: 'red',
     careerStats: { pts: 14, reb: 5, gamesPlayed: 1 },
   });
-  const team = new Team({ teamId: 'red', name: 'Red Team', logoUrl: 'https://cdn.example.com/red.png' });
+  const team = new Team({
+    teamId: 'red',
+    name: 'Red Team',
+    logoUrl: 'https://cdn.example.com/red.png',
+  });
 
   assert.equal(player.validateSync(), undefined);
   assert.equal(team.validateSync(), undefined);
@@ -251,19 +282,29 @@ test('game and player schemas omit game metadata and retain play-by-play fields'
     gameData: {
       teamName: 'Red Team',
       players: [],
-      events: [{
-        period: 'Q1',
-        playerId: 'player-1',
-        action: 'PTS_2',
-        timestamp: '2026-10-26T12:00:00.000Z',
-        resultingScore: { teamA: 2, teamB: 0 },
-      }],
+      events: [
+        {
+          period: 'Q1',
+          playerId: 'player-1',
+          action: 'PTS_2',
+          timestamp: '2026-10-26T12:00:00.000Z',
+          resultingScore: { teamA: 2, teamB: 0 },
+        },
+      ],
     },
   });
   const player = new Player({
     playerId: 'player-2',
     firstName: 'Alex',
-    careerStats: { pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, to: 0, gamesPlayed: 0 },
+    careerStats: {
+      pts: 0,
+      reb: 0,
+      ast: 0,
+      stl: 0,
+      blk: 0,
+      to: 0,
+      gamesPlayed: 0,
+    },
   });
 
   assert.equal(game.validateSync(), undefined);

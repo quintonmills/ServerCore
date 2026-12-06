@@ -4,9 +4,8 @@ import Game from '../src/models/Game.js';
 import Team from '../src/models/Team.js';
 import logger, { serializeError } from '../src/logger.js';
 
-const mongoUri = process.env.MONGO_URI
-  || process.env.MONGODB_URI
-  || 'mongodb://127.0.0.1:27017/scorekings';
+const mongoUri =
+  process.env.MONGO_URI || process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/scorekings';
 
 async function removeStoredImages() {
   await mongoose.connect(mongoUri);
@@ -43,15 +42,15 @@ async function removeStoredImages() {
           ? Object.entries(players)
           : [];
       const safeEntries = entries.map(([key, player]) => {
-          if (!player || typeof player !== 'object' || Array.isArray(player)) {
-            return [key, player];
-          }
-          const safePlayer = { ...player };
-          if ('photo' in safePlayer || 'photos' in safePlayer) hadImages = true;
-          delete safePlayer.photo;
-          delete safePlayer.photos;
-          return [key, safePlayer];
-        });
+        if (!player || typeof player !== 'object' || Array.isArray(player)) {
+          return [key, player];
+        }
+        const safePlayer = { ...player };
+        if ('photo' in safePlayer || 'photos' in safePlayer) hadImages = true;
+        delete safePlayer.photo;
+        delete safePlayer.photos;
+        return [key, safePlayer];
+      });
       if (!hadImages) continue;
       const safePlayers = Array.isArray(players)
         ? safeEntries.map(([, player]) => player)
@@ -62,11 +61,14 @@ async function removeStoredImages() {
       );
       playerRecordsUpdated += result.modifiedCount;
     }
-    logger.info({
-      gamesUpdated: games.modifiedCount,
-      teamsUpdated: teams.modifiedCount,
-      playerRecordsUpdated,
-    }, 'Removed stored game and team image fields');
+    logger.info(
+      {
+        gamesUpdated: games.modifiedCount,
+        teamsUpdated: teams.modifiedCount,
+        playerRecordsUpdated,
+      },
+      'Removed stored game and team image fields',
+    );
   } finally {
     await mongoose.disconnect();
   }

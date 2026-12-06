@@ -1,8 +1,4 @@
-const takeawayFields = [
-  'clutchProduction',
-  'trackedPlayContext',
-  'leverageAngle',
-];
+const takeawayFields = ['clutchProduction', 'trackedPlayContext', 'leverageAngle'];
 const takeawayModel = 'gpt-4o-mini';
 const takeawayEventFields = new Set([
   'period',
@@ -28,13 +24,12 @@ const takeawayEventFields = new Set([
 ]);
 function eventList(payload) {
   const events =
-    payload.events ??
-    payload.gameData?.events ??
-    payload.gamePayload?.gameData?.events ??
-    [];
+    payload.events ?? payload.gameData?.events ?? payload.gamePayload?.gameData?.events ?? [];
   return events instanceof Map
     ? [...events.values()]
-    : Array.isArray(events) ? events : Object.values(events || {});
+    : Array.isArray(events)
+      ? events
+      : Object.values(events || {});
 }
 
 function timestampValue(event) {
@@ -52,7 +47,11 @@ function isOvertime(period) {
 }
 
 function pointsForAction(action) {
-  switch (String(action || '').trim().toUpperCase()) {
+  switch (
+    String(action || '')
+      .trim()
+      .toUpperCase()
+  ) {
     case 'PTS_3':
     case '3PT_MADE':
       return 3;
@@ -74,7 +73,9 @@ function summarizeSlice(events) {
   let steals = 0;
 
   for (const event of events) {
-    const action = String(event.action || '').trim().toUpperCase();
+    const action = String(event.action || '')
+      .trim()
+      .toUpperCase();
     points += pointsForAction(action);
     if (action === 'TURNOVER' || action === 'TOV' || action === 'TO') turnovers += 1;
     if (action === 'ASSIST' || action === 'AST') assists += 1;
@@ -98,11 +99,7 @@ const elapsedClockFields = [
   'secondsElapsed',
   'gameClockSeconds',
 ];
-const durationFields = [
-  'periodDurationSeconds',
-  'quarterDurationSeconds',
-  'periodLengthSeconds',
-];
+const durationFields = ['periodDurationSeconds', 'quarterDurationSeconds', 'periodLengthSeconds'];
 const durationMinuteFields = [
   'periodDurationMinutes',
   'quarterDurationMinutes',
@@ -188,13 +185,12 @@ function timestampFallbackEvents(events) {
 
 function makeTimingContext(payload) {
   const gamePayload = payload.gamePayload || payload;
-  const sources = [gamePayload, payload].filter((source, index, list) =>
-    source && list.indexOf(source) === index);
-  const contextSources = sources.flatMap((source) => [
-    source.timestamps,
-    source.metadata,
-    source,
-  ]).filter(Boolean);
+  const sources = [gamePayload, payload].filter(
+    (source, index, list) => source && list.indexOf(source) === index,
+  );
+  const contextSources = sources
+    .flatMap((source) => [source.timestamps, source.metadata, source])
+    .filter(Boolean);
   const timestamps = sources.map((source) => source.timestamps).filter(Boolean);
   const metadata = sources.map((source) => source.metadata).filter(Boolean);
   const timerSources = [...timestamps, ...metadata, ...sources];
@@ -226,8 +222,10 @@ function firstFiniteOrString(objects, fields) {
   for (const object of objects) {
     for (const field of fields) {
       const value = object?.[field];
-      if ((typeof value === 'string' && value.trim()) ||
-          (typeof value === 'number' && Number.isFinite(value))) {
+      if (
+        (typeof value === 'string' && value.trim()) ||
+        (typeof value === 'number' && Number.isFinite(value))
+      ) {
         return value;
       }
     }
@@ -252,7 +250,8 @@ function inferEventClocks(entries, context) {
     const latest = latestByPeriod.get(key);
     if (
       !latest ||
-      (entry.timestamp !== null && (latest.timestamp === null || entry.timestamp > latest.timestamp)) ||
+      (entry.timestamp !== null &&
+        (latest.timestamp === null || entry.timestamp > latest.timestamp)) ||
       (entry.timestamp === latest.timestamp && entry.index > latest.index)
     ) {
       latestByPeriod.set(key, entry);
@@ -267,39 +266,43 @@ function inferEventClocks(entries, context) {
     }
   }
 
-  const globalPeriodKey = context.globalPeriod === null
-    ? periodKey(latestOverall?.period ?? null)
-    : periodKey(context.globalPeriod);
+  const globalPeriodKey =
+    context.globalPeriod === null
+      ? periodKey(latestOverall?.period ?? null)
+      : periodKey(context.globalPeriod);
   const globalTimerEntry = latestByPeriod.get(globalPeriodKey);
-  const timerAnchor = context.timerUpdatedAt ??
-    globalTimerEntry?.timestamp ??
-    null;
+  const timerAnchor = context.timerUpdatedAt ?? globalTimerEntry?.timestamp ?? null;
   const globalElapsedEvents = new Map();
   const globalRemainingEvents = new Map();
 
   if (globalTimerEntry && timerAnchor !== null) {
     for (const entry of entries) {
       if (periodKey(entry.period) !== globalPeriodKey) continue;
-      const secondsSinceEvent = entry.timestamp === null
-        ? null
-        : (timerAnchor - entry.timestamp) / 1000;
+      const secondsSinceEvent =
+        entry.timestamp === null ? null : (timerAnchor - entry.timestamp) / 1000;
       if (context.globalElapsed !== null) {
-        const elapsed = secondsSinceEvent === null
-          ? entry === globalTimerEntry ? context.globalElapsed : null
-          : context.globalElapsed - secondsSinceEvent;
+        const elapsed =
+          secondsSinceEvent === null
+            ? entry === globalTimerEntry
+              ? context.globalElapsed
+              : null
+            : context.globalElapsed - secondsSinceEvent;
         if (elapsed !== null && elapsed >= 0) globalElapsedEvents.set(entry, elapsed);
       } else if (context.globalRemaining !== null) {
-        const remaining = secondsSinceEvent === null
-          ? entry === globalTimerEntry ? context.globalRemaining : null
-          : context.globalRemaining + secondsSinceEvent;
+        const remaining =
+          secondsSinceEvent === null
+            ? entry === globalTimerEntry
+              ? context.globalRemaining
+              : null
+            : context.globalRemaining + secondsSinceEvent;
         if (remaining !== null) globalRemainingEvents.set(entry, Math.max(0, remaining));
       }
     }
   }
 
   for (const entry of entries) {
-    const elapsed = firstFiniteNumber([entry.event], elapsedClockFields)
-      ?? globalElapsedEvents.get(entry);
+    const elapsed =
+      firstFiniteNumber([entry.event], elapsedClockFields) ?? globalElapsedEvents.get(entry);
     if (elapsed !== null && elapsed !== undefined && elapsed >= 0) {
       const key = periodKey(entry.period);
       elapsedByPeriod.set(key, Math.max(elapsedByPeriod.get(key) || 0, elapsed));
@@ -315,12 +318,11 @@ function inferEventClocks(entries, context) {
     const directClock = firstFiniteNumber([entry.event], remainingClockFields);
     if (directClock !== null) return { ...entry, inferredSecondsRemainingInPeriod: directClock };
     const globalClock = globalRemainingEvents.get(entry);
-    if (globalClock !== undefined) return { ...entry, inferredSecondsRemainingInPeriod: globalClock };
+    if (globalClock !== undefined)
+      return { ...entry, inferredSecondsRemainingInPeriod: globalClock };
 
     const eventElapsed = firstFiniteNumber([entry.event], elapsedClockFields);
-    const elapsed = eventElapsed !== null
-      ? eventElapsed
-      : globalElapsedEvents.get(entry) ?? null;
+    const elapsed = eventElapsed !== null ? eventElapsed : (globalElapsedEvents.get(entry) ?? null);
     const duration = periodDuration(
       entry.event,
       context.contextSources,
@@ -333,18 +335,15 @@ function inferEventClocks(entries, context) {
       };
     }
 
-    const periodStart = firstTimestamp(
-      [entry.event, ...context.contextSources],
-      ['periodStartedAt', 'periodStartTimestamp'],
-    ) ?? context.periodStartedAt;
+    const periodStart =
+      firstTimestamp(
+        [entry.event, ...context.contextSources],
+        ['periodStartedAt', 'periodStartTimestamp'],
+      ) ?? context.periodStartedAt;
     let elapsedFromAnchor = null;
     if (entry.timestamp !== null && periodStart !== null && entry.timestamp >= periodStart) {
       elapsedFromAnchor = (entry.timestamp - periodStart) / 1000;
-    } else if (
-      entry.timestamp !== null &&
-      context.gameStartedAt !== null &&
-      duration !== null
-    ) {
+    } else if (entry.timestamp !== null && context.gameStartedAt !== null && duration !== null) {
       const number = periodNumber(entry.period);
       const totalElapsed = (entry.timestamp - context.gameStartedAt) / 1000;
       if (number !== null && totalElapsed >= 0) {
@@ -395,9 +394,7 @@ function clutchReasons(entry, timestampFallback, { finalMinutesWindowSec }) {
 }
 
 export function buildClutchTakeawaysInput(payload, targetPlayerId, options = {}) {
-  const {
-    finalMinutesWindowSec = 240,
-  } = options;
+  const { finalMinutesWindowSec = 240 } = options;
   const resolvedPlayerId = targetPlayerId || payload.playerId;
   const allEvents = eventList(payload)
     .filter((event) => event && typeof event === 'object' && !Array.isArray(event))
@@ -408,21 +405,18 @@ export function buildClutchTakeawaysInput(payload, targetPlayerId, options = {})
       period: periodValue(event),
     }))
     .sort((left, right) => {
-      if (left.timestamp === null) return right.timestamp === null
-        ? left.index - right.index
-        : 1;
+      if (left.timestamp === null) return right.timestamp === null ? left.index - right.index : 1;
       if (right.timestamp === null) return -1;
       return left.timestamp - right.timestamp || left.index - right.index;
     });
   const timingContext = makeTimingContext(payload);
   const timedEvents = inferEventClocks(allEvents, timingContext);
-  const playerEvents = timedEvents
-    .filter(({ event }) => {
-      const eventPlayerId = event.playerId || event.actorId;
-      return eventPlayerId === undefined || eventPlayerId === null
-        ? !Array.isArray(payload.players)
-        : eventPlayerId === resolvedPlayerId;
-    });
+  const playerEvents = timedEvents.filter(({ event }) => {
+    const eventPlayerId = event.playerId || event.actorId;
+    return eventPlayerId === undefined || eventPlayerId === null
+      ? !Array.isArray(payload.players)
+      : eventPlayerId === resolvedPlayerId;
+  });
   const timestampFallback = timestampFallbackEvents(playerEvents);
   const processedEvents = playerEvents.map((entry) => {
     const reasons = clutchReasons(entry, timestampFallback, {
@@ -478,10 +472,7 @@ function validateTakeaways(value) {
   const normalizedTakeaways = {};
   for (const field of takeawayFields) {
     let takeaway = value[field];
-    if (
-      typeof takeaway === 'string' &&
-      (!takeaway.trim() || /^null$/i.test(takeaway.trim()))
-    ) {
+    if (typeof takeaway === 'string' && (!takeaway.trim() || /^null$/i.test(takeaway.trim()))) {
       takeaway = null;
     }
     if (takeaway !== null && typeof takeaway !== 'string') {
@@ -503,11 +494,10 @@ function responseSchema() {
   };
 }
 
-export async function generateClutchTakeaways(input, {
-  apiKey = process.env.OPENAI_API_KEY,
-  fetchImplementation = fetch,
-  model = takeawayModel,
-} = {}) {
+export async function generateClutchTakeaways(
+  input,
+  { apiKey = process.env.OPENAI_API_KEY, fetchImplementation = fetch, model = takeawayModel } = {},
+) {
   if (input.clutchSlice?.eventCount === 0) {
     const nonClutchSlice = input.nonClutchSlice || {};
     const trackedFacts = [
@@ -525,12 +515,14 @@ export async function generateClutchTakeaways(input, {
     ].filter(Boolean);
     return {
       clutchProduction: 'No clutch-window events were logged.',
-      trackedPlayContext: trackedFacts.length > 0
-        ? `Outside the clutch window: ${trackedFacts.join(', ')}.`
-        : 'No player events were logged.',
-      leverageAngle: trackedFacts.length > 0
-        ? 'These recorded actions provide a factual basis for scouting review.'
-        : 'Not enough recorded game data for a scouting angle.',
+      trackedPlayContext:
+        trackedFacts.length > 0
+          ? `Outside the clutch window: ${trackedFacts.join(', ')}.`
+          : 'No player events were logged.',
+      leverageAngle:
+        trackedFacts.length > 0
+          ? 'These recorded actions provide a factual basis for scouting review.'
+          : 'Not enough recorded game data for a scouting angle.',
     };
   }
   if (!apiKey) {
@@ -587,21 +579,18 @@ export async function generateClutchTakeaways(input, {
 }
 
 function gameDate(game) {
-  const timestamp = game?.timestamps?.startedAt
-    || game?.startedAt
-    || game?.timestamps?.completedAt
-    || game?.completedAt;
+  const timestamp =
+    game?.timestamps?.startedAt ||
+    game?.startedAt ||
+    game?.timestamps?.completedAt ||
+    game?.completedAt;
   if (!timestamp) return 'Date not provided';
   const parsed = new Date(timestamp);
   return Number.isNaN(parsed.getTime()) ? 'Date not provided' : parsed.toISOString().slice(0, 10);
 }
 
 function formatTakeaway(value, fallback) {
-  if (
-    typeof value !== 'string' ||
-    !value.trim() ||
-    /^null$/i.test(value.trim())
-  ) {
+  if (typeof value !== 'string' || !value.trim() || /^null$/i.test(value.trim())) {
     return fallback;
   }
   return value.trim();

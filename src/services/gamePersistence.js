@@ -32,9 +32,10 @@ export function omitStoredImages(game) {
     };
   }
   if (safeGame.gameData?.events && !Array.isArray(safeGame.gameData.events)) {
-    const events = safeGame.gameData.events instanceof Map
-      ? [...safeGame.gameData.events.values()]
-      : Object.values(safeGame.gameData.events);
+    const events =
+      safeGame.gameData.events instanceof Map
+        ? [...safeGame.gameData.events.values()]
+        : Object.values(safeGame.gameData.events);
     safeGame.gameData = { ...safeGame.gameData, events };
   }
   return safeGame;
@@ -69,17 +70,13 @@ export async function saveFinalizedGame(GameModel, payload) {
     },
   };
   try {
-    return await GameModel.findOneAndUpdate(
-      { idempotencyKey: payload.idempotencyKey },
-      update,
-      {
-        new: true,
-        upsert: true,
-        runValidators: true,
-        setDefaultsOnInsert: true,
-        strict: false,
-      },
-    );
+    return await GameModel.findOneAndUpdate({ idempotencyKey: payload.idempotencyKey }, update, {
+      new: true,
+      upsert: true,
+      runValidators: true,
+      setDefaultsOnInsert: true,
+      strict: false,
+    });
   } catch (error) {
     if (!isDuplicateKeyError(error)) throw error;
 
@@ -117,7 +114,12 @@ export async function updateCareerStats(PlayerModel, players) {
         $setOnInsert: { playerId: player.id },
         $inc: increment,
       },
-      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
+      {
+        upsert: true,
+        new: true,
+        runValidators: true,
+        setDefaultsOnInsert: true,
+      },
     );
   }
 }
@@ -127,6 +129,12 @@ export async function updateTeams(TeamModel, team) {
   await TeamModel.findOneAndUpdate(
     { teamId: team.teamId },
     { $set: { name: team.name }, $unset: { logoUrl: '' } },
-    { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true, strict: false },
+    {
+      upsert: true,
+      new: true,
+      runValidators: true,
+      setDefaultsOnInsert: true,
+      strict: false,
+    },
   );
 }

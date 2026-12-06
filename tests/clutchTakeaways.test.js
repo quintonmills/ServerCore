@@ -7,15 +7,46 @@ import {
 } from '../src/services/clutchTakeaways.js';
 
 test('slices one player using late clock and overtime state', () => {
-  const result = buildClutchTakeawaysInput({
-    events: [
-      { playerId: 'target', timestamp: '2026-01-01T10:00:00Z', period: 1, gameClockSeconds: 700, action: '3PT_MADE' },
-      { playerId: 'target', timestamp: '2026-01-01T10:01:00Z', period: 4, secondsRemainingInPeriod: 240, action: '2PT_MADE' },
-      { actorId: 'target', timestamp: '2026-01-01T10:02:00Z', period: 'OT1', action: 'FT_MADE' },
-      { playerId: 'target', timestamp: '2026-01-01T10:03:00Z', period: 2, secondsRemainingInPeriod: 300, action: 'TURNOVER' },
-      { playerId: 'other', timestamp: '2026-01-01T10:04:00Z', period: 4, action: 'STEAL' },
-    ],
-  }, 'target');
+  const result = buildClutchTakeawaysInput(
+    {
+      events: [
+        {
+          playerId: 'target',
+          timestamp: '2026-01-01T10:00:00Z',
+          period: 1,
+          gameClockSeconds: 700,
+          action: '3PT_MADE',
+        },
+        {
+          playerId: 'target',
+          timestamp: '2026-01-01T10:01:00Z',
+          period: 4,
+          secondsRemainingInPeriod: 240,
+          action: '2PT_MADE',
+        },
+        {
+          actorId: 'target',
+          timestamp: '2026-01-01T10:02:00Z',
+          period: 'OT1',
+          action: 'FT_MADE',
+        },
+        {
+          playerId: 'target',
+          timestamp: '2026-01-01T10:03:00Z',
+          period: 2,
+          secondsRemainingInPeriod: 300,
+          action: 'TURNOVER',
+        },
+        {
+          playerId: 'other',
+          timestamp: '2026-01-01T10:04:00Z',
+          period: 4,
+          action: 'STEAL',
+        },
+      ],
+    },
+    'target',
+  );
 
   assert.deepEqual(result.clutchSlice, {
     eventCount: 3,
@@ -26,12 +57,14 @@ test('slices one player using late clock and overtime state', () => {
   });
   assert.equal(result.nonClutchSlice.eventCount, 1);
   assert.equal(result.nonClutchSlice.turnovers, 1);
-  assert.deepEqual(result.orderedClutchEvents.map(({ period }) => period), [1, 4, 'OT1']);
-  assert.deepEqual(result.orderedClutchEvents.map(({ clutchReasons }) => clutchReasons), [
-    ['LATE_CLOCK'],
-    ['LATE_CLOCK'],
-    ['OVERTIME'],
-  ]);
+  assert.deepEqual(
+    result.orderedClutchEvents.map(({ period }) => period),
+    [1, 4, 'OT1'],
+  );
+  assert.deepEqual(
+    result.orderedClutchEvents.map(({ clutchReasons }) => clutchReasons),
+    [['LATE_CLOCK'], ['LATE_CLOCK'], ['OVERTIME']],
+  );
 });
 
 test('processes the simplified payload as one player without per-event IDs or score fields', () => {
@@ -40,10 +73,34 @@ test('processes the simplified payload as one player without per-event IDs or sc
     playerName: 'Nuke',
     stats: { PTS: 5, REB: 0, AST: 1, STL: 0, BLK: 1, TOV: 0 },
     events: [
-      { period: 'Q1', action: 'PTS_3', points: 3, timestamp: '2026-12-02T21:39:56.094Z', gameClockSeconds: 1 },
-      { period: 'Q1', action: 'PTS_2', points: 2, timestamp: '2026-12-02T21:39:57.805Z', gameClockSeconds: 3 },
-      { period: 'Q1', action: 'AST', points: 0, timestamp: '2026-12-02T21:39:59.067Z', gameClockSeconds: 4 },
-      { period: 'Q1', action: 'BLK', points: 0, timestamp: '2026-12-02T21:50:08.541Z', gameClockSeconds: 581 },
+      {
+        period: 'Q1',
+        action: 'PTS_3',
+        points: 3,
+        timestamp: '2026-12-02T21:39:56.094Z',
+        gameClockSeconds: 1,
+      },
+      {
+        period: 'Q1',
+        action: 'PTS_2',
+        points: 2,
+        timestamp: '2026-12-02T21:39:57.805Z',
+        gameClockSeconds: 3,
+      },
+      {
+        period: 'Q1',
+        action: 'AST',
+        points: 0,
+        timestamp: '2026-12-02T21:39:59.067Z',
+        gameClockSeconds: 4,
+      },
+      {
+        period: 'Q1',
+        action: 'BLK',
+        points: 0,
+        timestamp: '2026-12-02T21:50:08.541Z',
+        gameClockSeconds: 581,
+      },
     ],
     timestamps: {
       startedAt: '2026-12-02T21:39:44.455Z',
@@ -58,11 +115,14 @@ test('processes the simplified payload as one player without per-event IDs or sc
   assert.equal(result.clutchSlice.points, 0);
   assert.equal(result.nonClutchSlice.points, 5);
   assert.equal(result.nonClutchSlice.assists, 1);
-  assert.ok(result.processedEvents.every((event) =>
-    !Object.hasOwn(event, 'playerId')
-    && !Object.hasOwn(event, 'resultingScore')
-    && !Object.hasOwn(event, 'scoreMargin'),
-  ));
+  assert.ok(
+    result.processedEvents.every(
+      (event) =>
+        !Object.hasOwn(event, 'playerId') &&
+        !Object.hasOwn(event, 'resultingScore') &&
+        !Object.hasOwn(event, 'scoreMargin'),
+    ),
+  );
 
   const targetOverride = buildClutchTakeawaysInput(payload, 'p2');
   assert.equal(targetOverride.targetPlayerId, 'p2');
@@ -70,14 +130,21 @@ test('processes the simplified payload as one player without per-event IDs or sc
 });
 
 test('uses the final 15 percent of timestamps when game-state fields are absent', () => {
-  const result = buildClutchTakeawaysInput({
-    events: [
-      { playerId: 'p', timestamp: '2026-01-01T10:00:00Z', action: '2PT_MADE' },
-      { playerId: 'p', timestamp: '2026-01-01T10:10:00Z', action: 'ASSIST' },
-      { playerId: 'p', timestamp: '2026-01-01T10:20:00Z', action: 'STEAL' },
-      { playerId: 'p', timestamp: '2026-01-01T10:30:00Z', action: 'FT_MADE' },
-    ],
-  }, 'p');
+  const result = buildClutchTakeawaysInput(
+    {
+      events: [
+        {
+          playerId: 'p',
+          timestamp: '2026-01-01T10:00:00Z',
+          action: '2PT_MADE',
+        },
+        { playerId: 'p', timestamp: '2026-01-01T10:10:00Z', action: 'ASSIST' },
+        { playerId: 'p', timestamp: '2026-01-01T10:20:00Z', action: 'STEAL' },
+        { playerId: 'p', timestamp: '2026-01-01T10:30:00Z', action: 'FT_MADE' },
+      ],
+    },
+    'p',
+  );
 
   assert.equal(result.clutchSlice.eventCount, 1);
   assert.equal(result.clutchSlice.points, 1);
@@ -95,18 +162,21 @@ test('uses the final 15 percent of timestamps when game-state fields are absent'
 });
 
 test('handles one event without adding untracked shooting metrics', () => {
-  const result = buildClutchTakeawaysInput({
-    events: [
-      null,
-      {
-        actorId: 'p',
-        timestamp: '2026-01-01T10:00:00Z',
-        scoreMargin: 0,
-        resultingScore: { teamA: 2, teamB: 0 },
-        action: 'FT_MADE',
-      },
-    ],
-  }, 'p');
+  const result = buildClutchTakeawaysInput(
+    {
+      events: [
+        null,
+        {
+          actorId: 'p',
+          timestamp: '2026-01-01T10:00:00Z',
+          scoreMargin: 0,
+          resultingScore: { teamA: 2, teamB: 0 },
+          action: 'FT_MADE',
+        },
+      ],
+    },
+    'p',
+  );
 
   assert.equal(result.clutchSlice.eventCount, 1);
   assert.equal(result.clutchSlice.points, 1);
@@ -119,18 +189,26 @@ test('handles one event without adding untracked shooting metrics', () => {
 });
 
 test('recognizes numeric overtime periods supplied as strings', () => {
-  const result = buildClutchTakeawaysInput({
-    events: [
-      { playerId: 'p', timestamp: '2026-01-01T10:00:00Z', period: '5', action: 'STEAL' },
-      {
-        playerId: 'p',
-        timestamp: '2026-01-01T10:01:00Z',
-        period: '4',
-        secondsRemainingInPeriod: 300,
-        action: 'ASSIST',
-      },
-    ],
-  }, 'p');
+  const result = buildClutchTakeawaysInput(
+    {
+      events: [
+        {
+          playerId: 'p',
+          timestamp: '2026-01-01T10:00:00Z',
+          period: '5',
+          action: 'STEAL',
+        },
+        {
+          playerId: 'p',
+          timestamp: '2026-01-01T10:01:00Z',
+          period: '4',
+          secondsRemainingInPeriod: 300,
+          action: 'ASSIST',
+        },
+      ],
+    },
+    'p',
+  );
 
   assert.equal(result.clutchSlice.eventCount, 1);
   assert.equal(result.clutchSlice.steals, 1);
@@ -138,15 +216,18 @@ test('recognizes numeric overtime periods supplied as strings', () => {
 });
 
 test('summarizes only tracked event action counts, not untracked metrics', () => {
-  const result = buildClutchTakeawaysInput({
-    events: [
-      { playerId: 'p', period: 'OT1', action: 'PTS_3' },
-      { playerId: 'p', period: 'OT1', action: 'PTS_2' },
-      { playerId: 'p', period: 'OT1', action: 'TO' },
-      { playerId: 'p', period: 'OT1', action: 'AST' },
-      { playerId: 'p', period: 'OT1', action: 'STL' },
-    ],
-  }, 'p');
+  const result = buildClutchTakeawaysInput(
+    {
+      events: [
+        { playerId: 'p', period: 'OT1', action: 'PTS_3' },
+        { playerId: 'p', period: 'OT1', action: 'PTS_2' },
+        { playerId: 'p', period: 'OT1', action: 'TO' },
+        { playerId: 'p', period: 'OT1', action: 'AST' },
+        { playerId: 'p', period: 'OT1', action: 'STL' },
+      ],
+    },
+    'p',
+  );
 
   assert.deepEqual(result.clutchSlice, {
     eventCount: 5,
@@ -161,26 +242,29 @@ test('summarizes only tracked event action counts, not untracked metrics', () =>
 });
 
 test('interprets ScoreKings stat actions and elapsed game clock fields', () => {
-  const result = buildClutchTakeawaysInput({
-    events: [
-      {
-        playerId: 'p',
-        timestamp: '2026-01-01T10:00:00Z',
-        period: 'Q1',
-        gameClockSeconds: 700,
-        action: 'PTS_2',
-      },
-      {
-        playerId: 'p',
-        timestamp: '2026-01-01T10:00:01Z',
-        period: 'OT1',
-        action: 'PTS_3',
-      },
-      { playerId: 'p', period: 'OT1', action: 'AST' },
-      { playerId: 'p', period: 'OT1', action: 'STL' },
-      { playerId: 'p', period: 'OT1', action: 'TO' },
-    ],
-  }, 'p');
+  const result = buildClutchTakeawaysInput(
+    {
+      events: [
+        {
+          playerId: 'p',
+          timestamp: '2026-01-01T10:00:00Z',
+          period: 'Q1',
+          gameClockSeconds: 700,
+          action: 'PTS_2',
+        },
+        {
+          playerId: 'p',
+          timestamp: '2026-01-01T10:00:01Z',
+          period: 'OT1',
+          action: 'PTS_3',
+        },
+        { playerId: 'p', period: 'OT1', action: 'AST' },
+        { playerId: 'p', period: 'OT1', action: 'STL' },
+        { playerId: 'p', period: 'OT1', action: 'TO' },
+      ],
+    },
+    'p',
+  );
 
   assert.equal(result.clutchSlice.points, 5);
   assert.equal(result.clutchSlice.assists, 1);
@@ -195,18 +279,22 @@ test('interprets ScoreKings stat actions and elapsed game clock fields', () => {
 });
 
 test('infers remaining clock from advancing elapsed seconds and period duration', () => {
-  const result = buildClutchTakeawaysInput({
-    metadata: { periodDurationSeconds: 720 },
-    events: [
-      { playerId: 'p', period: 4, elapsedSeconds: 300, action: '2PT_MADE' },
-      { playerId: 'p', period: 4, elapsedSeconds: 500, action: 'ASSIST' },
-      { playerId: 'p', period: 4, elapsedSeconds: 600, action: 'STEAL' },
-    ],
-  }, 'p');
+  const result = buildClutchTakeawaysInput(
+    {
+      metadata: { periodDurationSeconds: 720 },
+      events: [
+        { playerId: 'p', period: 4, elapsedSeconds: 300, action: '2PT_MADE' },
+        { playerId: 'p', period: 4, elapsedSeconds: 500, action: 'ASSIST' },
+        { playerId: 'p', period: 4, elapsedSeconds: 600, action: 'STEAL' },
+      ],
+    },
+    'p',
+  );
 
   assert.deepEqual(
-    result.processedEvents.map(({ inferredSecondsRemainingInPeriod }) =>
-      inferredSecondsRemainingInPeriod),
+    result.processedEvents.map(
+      ({ inferredSecondsRemainingInPeriod }) => inferredSecondsRemainingInPeriod,
+    ),
     [420, 220, 120],
   );
   assert.deepEqual(
@@ -218,12 +306,15 @@ test('infers remaining clock from advancing elapsed seconds and period duration'
 });
 
 test('uses maximum observed period elapsed time when no duration is supplied', () => {
-  const result = buildClutchTakeawaysInput({
-    events: [
-      { playerId: 'p', period: 2, elapsedSeconds: 300, action: 'ASSIST' },
-      { playerId: 'p', period: 2, elapsedSeconds: 590, action: 'STEAL' },
-    ],
-  }, 'p');
+  const result = buildClutchTakeawaysInput(
+    {
+      events: [
+        { playerId: 'p', period: 2, elapsedSeconds: 300, action: 'ASSIST' },
+        { playerId: 'p', period: 2, elapsedSeconds: 590, action: 'STEAL' },
+      ],
+    },
+    'p',
+  );
 
   assert.equal(result.processedEvents[0].inferredSecondsRemainingInPeriod, 290);
   assert.equal(result.processedEvents[1].inferredSecondsRemainingInPeriod, 0);
@@ -231,44 +322,71 @@ test('uses maximum observed period elapsed time when no duration is supplied', (
 });
 
 test('normalizes event clock aliases and global timer metadata', () => {
-  const direct = buildClutchTakeawaysInput({
-    events: [
-      { playerId: 'p', period: 'Q4', clockSecondsRemaining: 150, action: 'STEAL' },
-    ],
-  }, 'p');
+  const direct = buildClutchTakeawaysInput(
+    {
+      events: [
+        {
+          playerId: 'p',
+          period: 'Q4',
+          clockSecondsRemaining: 150,
+          action: 'STEAL',
+        },
+      ],
+    },
+    'p',
+  );
   assert.equal(direct.orderedClutchEvents[0].secondsRemainingInPeriod, 150);
   assert.equal(direct.orderedClutchEvents[0].inferredSecondsRemainingInPeriod, 150);
   assert.deepEqual(direct.orderedClutchEvents[0].clutchReasons, ['LATE_CLOCK']);
 
-  const global = buildClutchTakeawaysInput({
-    timestamps: { updatedAt: '2026-01-01T10:02:00Z' },
-    metadata: {
-      quarter: 'Q4',
-      periodDurationSeconds: 720,
-      timerSeconds: 500,
+  const global = buildClutchTakeawaysInput(
+    {
+      timestamps: { updatedAt: '2026-01-01T10:02:00Z' },
+      metadata: {
+        quarter: 'Q4',
+        periodDurationSeconds: 720,
+        timerSeconds: 500,
+      },
+      events: [
+        {
+          playerId: 'p',
+          period: 'Q4',
+          timestamp: '2026-01-01T10:01:00Z',
+          action: 'ASSIST',
+        },
+        {
+          playerId: 'p',
+          period: 'Q4',
+          timestamp: '2026-01-01T10:02:00Z',
+          action: 'STEAL',
+        },
+      ],
     },
-    events: [
-      { playerId: 'p', period: 'Q4', timestamp: '2026-01-01T10:01:00Z', action: 'ASSIST' },
-      { playerId: 'p', period: 'Q4', timestamp: '2026-01-01T10:02:00Z', action: 'STEAL' },
-    ],
-  }, 'p');
+    'p',
+  );
   assert.equal(global.processedEvents[0].inferredSecondsRemainingInPeriod, 280);
   assert.equal(global.processedEvents[1].inferredSecondsRemainingInPeriod, 220);
-  assert.deepEqual(global.orderedClutchEvents.map(({ clutchReasons }) => clutchReasons), [
-    ['LATE_CLOCK'],
-  ]);
+  assert.deepEqual(
+    global.orderedClutchEvents.map(({ clutchReasons }) => clutchReasons),
+    [['LATE_CLOCK']],
+  );
 });
 
 test('infers a period clock from event timestamps and game start when duration is clear', () => {
-  const result = buildClutchTakeawaysInput({
-    timestamps: { startedAt: '2026-01-01T10:00:00Z' },
-    events: [{
-      playerId: 'p',
-      period: 'Q1',
-      timestamp: '2026-01-01T10:11:00Z',
-      action: '3PT_MADE',
-    }],
-  }, 'p');
+  const result = buildClutchTakeawaysInput(
+    {
+      timestamps: { startedAt: '2026-01-01T10:00:00Z' },
+      events: [
+        {
+          playerId: 'p',
+          period: 'Q1',
+          timestamp: '2026-01-01T10:11:00Z',
+          action: '3PT_MADE',
+        },
+      ],
+    },
+    'p',
+  );
 
   assert.equal(result.orderedClutchEvents[0].inferredSecondsRemainingInPeriod, 60);
   assert.deepEqual(result.orderedClutchEvents[0].clutchReasons, ['LATE_CLOCK']);
@@ -286,15 +404,17 @@ test('generates three named takeaways with a concise tracked-play prompt', async
     return {
       ok: true,
       json: async () => ({
-        choices: [{
-          message: {
-            content: JSON.stringify({
-              clutchProduction: '3 points across 2 clutch events.',
-              trackedPlayContext: 'Tracked actions include PTS_3 and STEAL.',
-              leverageAngle: 'null',
-            }),
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                clutchProduction: '3 points across 2 clutch events.',
+                trackedPlayContext: 'Tracked actions include PTS_3 and STEAL.',
+                leverageAngle: 'null',
+              }),
+            },
           },
-        }],
+        ],
       }),
     };
   };
@@ -319,8 +439,20 @@ test('does not turn model wording into a request failure', async () => {
   const input = {
     playerId: 'p1',
     stats: { PTS: 3, REB: 0, AST: 0, STL: 0, BLK: 0, TOV: 0 },
-    clutchSlice: { eventCount: 1, points: 3, turnovers: 0, assists: 0, steals: 0 },
-    nonClutchSlice: { eventCount: 0, points: 0, turnovers: 0, assists: 0, steals: 0 },
+    clutchSlice: {
+      eventCount: 1,
+      points: 3,
+      turnovers: 0,
+      assists: 0,
+      steals: 0,
+    },
+    nonClutchSlice: {
+      eventCount: 0,
+      points: 0,
+      turnovers: 0,
+      assists: 0,
+      steals: 0,
+    },
     orderedClutchEvents: [{ action: 'PTS_3', points: 3 }],
   };
   const generated = {
@@ -342,15 +474,18 @@ test('does not turn model wording into a request failure', async () => {
 });
 
 test('returns concise tracked-event takeaways without calling the model for an empty clutch slice', async () => {
-  const takeaways = await generateClutchTakeaways({
-    clutchSlice: { eventCount: 0 },
-    nonClutchSlice: { eventCount: 3, points: 5, assists: 1 },
-    orderedClutchEvents: [],
-  }, {
-    fetchImplementation: async () => {
-      assert.fail('The model should not be called for an empty clutch slice');
+  const takeaways = await generateClutchTakeaways(
+    {
+      clutchSlice: { eventCount: 0 },
+      nonClutchSlice: { eventCount: 3, points: 5, assists: 1 },
+      orderedClutchEvents: [],
     },
-  });
+    {
+      fetchImplementation: async () => {
+        assert.fail('The model should not be called for an empty clutch slice');
+      },
+    },
+  );
 
   assert.deepEqual(takeaways, {
     clutchProduction: 'No clutch-window events were logged.',

@@ -1,17 +1,18 @@
 export function eventsByAction(events) {
   const keyedEvents = [];
   const usedKeys = new Set();
-  const entries = events instanceof Map
-    ? [...events.values()]
-    : Array.isArray(events) ? events : Object.values(events || {});
+  const entries =
+    events instanceof Map
+      ? [...events.values()]
+      : Array.isArray(events)
+        ? events
+        : Object.values(events || {});
   for (const [index, event] of entries.entries()) {
-    const label = [
-      event.action,
-      event.type,
-      event.playerId,
-    ].find((value) => typeof value === 'string' && value.trim())
-      ?.trim()
-      .replace(/[.$\0]/g, '_') || `event ${index + 1}`;
+    const label =
+      [event.action, event.type, event.playerId]
+        .find((value) => typeof value === 'string' && value.trim())
+        ?.trim()
+        .replace(/[.$\0]/g, '_') || `event ${index + 1}`;
     let key = label;
     let suffix = 2;
     while (usedKeys.has(key)) {

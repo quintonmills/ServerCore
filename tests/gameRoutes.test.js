@@ -46,13 +46,15 @@ const payload = {
       TOV: 2,
     },
   ],
-  events: [{
-    period: 1,
-    playerId: 'p1',
-    action: 'PTS_2',
-    timestamp: '2026-10-26T12:00:00.000Z',
-    resultingScore: { teamA: 2, teamB: 0 },
-  }],
+  events: [
+    {
+      period: 1,
+      playerId: 'p1',
+      action: 'PTS_2',
+      timestamp: '2026-10-26T12:00:00.000Z',
+      resultingScore: { teamA: 2, teamB: 0 },
+    },
+  ],
   metadata: { testMode: false, verifiedForLicensing: true },
 };
 
@@ -60,7 +62,9 @@ function createTestApp(options = {}) {
   return createApp({
     PlayerModel: {
       async findOneAndUpdate() {},
-      async exists() { return null; },
+      async exists() {
+        return null;
+      },
     },
     TeamModel: { async findOneAndUpdate() {} },
     ...options,
@@ -115,12 +119,14 @@ test('finalize returns three takeaways for every player without generating graph
     ...payload,
     analysisMode: 'nil_agent_outreach',
     teamLogo: undefined,
-    players: payload.players.map(({ photos, ...player }) => player).concat({
-      ...payload.players[0],
-      id: 'p2',
-      name: 'Jordan',
-      photos: undefined,
-    }),
+    players: payload.players
+      .map(({ photos: _photos, ...player }) => player)
+      .concat({
+        ...payload.players[0],
+        id: 'p2',
+        name: 'Jordan',
+        photos: undefined,
+      }),
     events: [
       { ...payload.events[0], action: 'PTS_2', gameClockSeconds: 700 },
       {
@@ -161,18 +167,30 @@ test('finalize returns three takeaways for every player without generating graph
     const body = await response.json();
 
     assert.equal(response.status, 200);
-    assert.deepEqual(receivedInputs.map(({ targetPlayerId }) => targetPlayerId), ['p1', 'p2']);
-    assert.deepEqual(receivedInputs.map(({ clutchSlice }) => clutchSlice.points), [2, 3]);
-    assert.deepEqual(receivedInputs.map(({ player }) => [player.id, player.pts]), [
-      ['p1', 14],
-      ['p2', 14],
-    ]);
+    assert.deepEqual(
+      receivedInputs.map(({ targetPlayerId }) => targetPlayerId),
+      ['p1', 'p2'],
+    );
+    assert.deepEqual(
+      receivedInputs.map(({ clutchSlice }) => clutchSlice.points),
+      [2, 3],
+    );
+    assert.deepEqual(
+      receivedInputs.map(({ player }) => [player.id, player.pts]),
+      [
+        ['p1', 14],
+        ['p2', 14],
+      ],
+    );
     assert.equal(receivedInputs[0].game.location, payload.location);
     assert.equal('photos' in receivedInputs[0].player, false);
-    assert.deepEqual(body.takeaways.map(({ playerId, playerName }) => [playerId, playerName]), [
-      ['p1', 'Marcus'],
-      ['p2', 'Jordan'],
-    ]);
+    assert.deepEqual(
+      body.takeaways.map(({ playerId, playerName }) => [playerId, playerName]),
+      [
+        ['p1', 'Marcus'],
+        ['p2', 'Jordan'],
+      ],
+    );
     assert.deepEqual(Object.keys(body.takeaways[0]), [
       'playerId',
       'playerName',
@@ -194,10 +212,34 @@ test('finalize accepts a lean single-player payload without external game IDs or
     playerName: 'Nuke',
     stats: { PTS: 5, REB: 0, AST: 1, STL: 0, BLK: 1, TOV: 0 },
     events: [
-      { period: 'Q1', action: 'PTS_3', points: 3, timestamp: '2026-12-02T21:39:56.094Z', gameClockSeconds: 1 },
-      { period: 'Q1', action: 'PTS_2', points: 2, timestamp: '2026-12-02T21:39:57.805Z', gameClockSeconds: 3 },
-      { period: 'Q1', action: 'AST', points: 0, timestamp: '2026-12-02T21:39:59.067Z', gameClockSeconds: 4 },
-      { period: 'Q1', action: 'BLK', points: 0, timestamp: '2026-12-02T21:50:08.541Z', gameClockSeconds: 581 },
+      {
+        period: 'Q1',
+        action: 'PTS_3',
+        points: 3,
+        timestamp: '2026-12-02T21:39:56.094Z',
+        gameClockSeconds: 1,
+      },
+      {
+        period: 'Q1',
+        action: 'PTS_2',
+        points: 2,
+        timestamp: '2026-12-02T21:39:57.805Z',
+        gameClockSeconds: 3,
+      },
+      {
+        period: 'Q1',
+        action: 'AST',
+        points: 0,
+        timestamp: '2026-12-02T21:39:59.067Z',
+        gameClockSeconds: 4,
+      },
+      {
+        period: 'Q1',
+        action: 'BLK',
+        points: 0,
+        timestamp: '2026-12-02T21:50:08.541Z',
+        gameClockSeconds: 581,
+      },
     ],
     timestamps: {
       startedAt: '2026-12-02T21:39:44.455Z',
@@ -234,9 +276,10 @@ test('finalize accepts a lean single-player payload without external game IDs or
     const body = await response.json();
 
     assert.equal(response.status, 200);
-    assert.deepEqual(body.takeaways.map(({ playerId, playerName }) => [playerId, playerName]), [
-      ['p1', 'Nuke'],
-    ]);
+    assert.deepEqual(
+      body.takeaways.map(({ playerId, playerName }) => [playerId, playerName]),
+      [['p1', 'Nuke']],
+    );
     assert.equal(receivedInput.targetPlayerId, 'p1');
     assert.deepEqual(receivedInput.stats, leanPayload.stats);
     assert.deepEqual(receivedInput.clutchSlice, {
@@ -247,11 +290,14 @@ test('finalize accepts a lean single-player payload without external game IDs or
       steals: 0,
     });
     assert.equal(receivedInput.nonClutchSlice.points, 5);
-    assert.ok(receivedInput.processedEvents.every((event) =>
-      !Object.hasOwn(event, 'playerId')
-      && !Object.hasOwn(event, 'resultingScore')
-      && !Object.hasOwn(event, 'scoreMargin'),
-    ));
+    assert.ok(
+      receivedInput.processedEvents.every(
+        (event) =>
+          !Object.hasOwn(event, 'playerId') &&
+          !Object.hasOwn(event, 'resultingScore') &&
+          !Object.hasOwn(event, 'scoreMargin'),
+      ),
+    );
     assert.ok(saveFilter.idempotencyKey);
     assert.equal(saveFilter.idempotencyKey, savedPayload.idempotencyKey);
     assert.match(saveFilter.idempotencyKey, /^p1-/);
@@ -324,11 +370,17 @@ test('finalize stores a readable game ID and returns generated graphics', async 
   const app = createTestApp({
     GameModel,
     PlayerModel: {
-      async findOneAndUpdate(filter, update) { statUpdates.push({ filter, update }); },
-      async exists() { return null; },
+      async findOneAndUpdate(filter, update) {
+        statUpdates.push({ filter, update });
+      },
+      async exists() {
+        return null;
+      },
     },
     TeamModel: {
-      async findOneAndUpdate(filter, update) { teamUpdates.push({ filter, update }); },
+      async findOneAndUpdate(filter, update) {
+        teamUpdates.push({ filter, update });
+      },
     },
     publicBaseUrl: 'https://scorekings-api.example.com',
     flyerGenerator: async (player, game, options) => {
@@ -361,7 +413,10 @@ test('finalize stores a readable game ID and returns generated graphics', async 
       assert.match(body.game.gameId, /^marietta-rec-league-/);
       assert.equal(body.game._id, 'mongo-game-id');
       assert.equal(body.game.gameData.events.length, 2);
-      assert.deepEqual(body.game.gameData.events.map((event) => event.action), ['PTS_2', 'PTS_2']);
+      assert.deepEqual(
+        body.game.gameData.events.map((event) => event.action),
+        ['PTS_2', 'PTS_2'],
+      );
       assert.equal(body.game.gameData.boxScore, undefined);
       assert.equal(body.game.media, undefined);
       assert.equal(body.game.location, undefined);
@@ -391,17 +446,23 @@ test('finalize stores a readable game ID and returns generated graphics', async 
       assert.equal(savedPayload.gameData.players.Marcus.firstName, undefined);
       assert.equal(savedPayload.gameData.players.Marcus.lastName, undefined);
       assert.equal(savedPayload.gameData.players['Marcus (2)'].REB, 8);
-      assert.deepEqual(Object.keys(savedPayload.gameData.players), ['Marcus', 'Alex', 'Marcus (2)']);
-      assert.deepEqual(body.game.gameData.players.map((player) => player.name), [
+      assert.deepEqual(Object.keys(savedPayload.gameData.players), [
         'Marcus',
         'Alex',
-        'Marcus',
+        'Marcus (2)',
       ]);
+      assert.deepEqual(
+        body.game.gameData.players.map((player) => player.name),
+        ['Marcus', 'Alex', 'Marcus'],
+      );
       assert.equal(body.game.gameData.players[0].jersey, '3');
       assert.equal(body.game.gameData.players[0].PTS, 14);
       assert.equal(body.game.gameData.players[0].firstName, undefined);
       assert.equal(body.game.gameData.players[0].lastName, undefined);
-      assert.deepEqual(savedPayload.gameData.events.map((event) => event.action), ['PTS_2', 'PTS_2']);
+      assert.deepEqual(
+        savedPayload.gameData.events.map((event) => event.action),
+        ['PTS_2', 'PTS_2'],
+      );
       assert.equal(savedPayload.gameData.events[0].resultingScore.teamA, 2);
       assert.equal(statUpdates.length, 3);
       assert.deepEqual(statUpdates[0].filter, { playerId: 'p1' });
@@ -462,8 +523,12 @@ test('finalize evaluates and generates a five-player graphic pack concurrently',
       },
     },
     PlayerModel: {
-      async findOneAndUpdate(filter, update) { statUpdates.push({ filter, update }); },
-      async exists() { return null; },
+      async findOneAndUpdate(filter, update) {
+        statUpdates.push({ filter, update });
+      },
+      async exists() {
+        return null;
+      },
     },
     publicBaseUrl: 'https://scorekings-api.example.com',
     flyerGenerator: async (player) => {
@@ -488,19 +553,19 @@ test('finalize evaluates and generates a five-player graphic pack concurrently',
     const body = await response.json();
 
     assert.equal(response.status, 200);
-    assert.deepEqual(body.graphics.map((graphic) => graphic.playerId), ['p5', 'p4', 'p3', 'p2', 'p1']);
+    assert.deepEqual(
+      body.graphics.map((graphic) => graphic.playerId),
+      ['p5', 'p4', 'p3', 'p2', 'p1'],
+    );
     assert.equal(body.game.gameData.boxScore, undefined);
     assert.equal(body.game.gameData.players[0].PTS, 18);
     assert.equal(body.game.media, undefined);
     assert.equal(statUpdates.length, 5);
     assert.equal(maxActiveGenerations, 5);
-    assert.deepEqual(body.graphics.map((graphic) => graphic.playerName), [
-      'Player 5',
-      'Player 4',
-      'Player 3',
-      'Player 2',
-      'Player 1',
-    ]);
+    assert.deepEqual(
+      body.graphics.map((graphic) => graphic.playerName),
+      ['Player 5', 'Player 4', 'Player 3', 'Player 2', 'Player 1'],
+    );
   });
 });
 
@@ -574,7 +639,10 @@ test('persists game history when optional flyer photos or team logos are not sup
     assert.equal(savedPayload['timestamps.completedAt'], incompletePayload.completedAt);
     assert.equal(savedPayload.gameData.players.Marcus.id, 'p1');
     assert.equal(savedPayload.gameData.players.Marcus.PTS, 14);
-    assert.deepEqual(savedPayload.gameData.events.map((event) => event.action), ['PTS_2']);
+    assert.deepEqual(
+      savedPayload.gameData.events.map((event) => event.action),
+      ['PTS_2'],
+    );
   });
 });
 
@@ -730,7 +798,8 @@ test('returns generated flyers without persisting media metadata', async () => {
     flyerGenerator: async () => ({
       filePath: '/tmp/generated-flyer.jpg',
       publicUrl: 'https://scorekings-api.example.com/output/generated-flyer.jpg',
-      downloadUrl: 'https://scorekings-api.example.com/api/games/flyers/generated-flyer.jpg/download',
+      downloadUrl:
+        'https://scorekings-api.example.com/api/games/flyers/generated-flyer.jpg/download',
     }),
   });
 
@@ -738,7 +807,10 @@ test('returns generated flyers without persisting media metadata', async () => {
     const response = await fetch(`${baseUrl}/api/games/finalize`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ ...payload, players: [{ ...payload.players[0], pts: 18 }] }),
+      body: JSON.stringify({
+        ...payload,
+        players: [{ ...payload.players[0], pts: 18 }],
+      }),
     });
     const body = await response.json();
 
@@ -842,7 +914,9 @@ test('returns success for a saved game with no eligible flyer despite ancillary 
       async findOneAndUpdate() {
         throw new Error('Career stats update failed');
       },
-      async exists() { return null; },
+      async exists() {
+        return null;
+      },
     },
     flyerGenerator: async () => {
       throw new Error('No flyer should be generated for a tier-ineligible player');
@@ -934,10 +1008,7 @@ test('echoes valid request IDs and generates safe IDs for invalid or missing val
       headers: { 'x-request-id': suppliedId },
     });
     assert.equal(suppliedResponse.headers.get('x-request-id'), suppliedId);
-    assert.equal(
-      suppliedResponse.headers.get('access-control-expose-headers'),
-      'x-request-id',
-    );
+    assert.equal(suppliedResponse.headers.get('access-control-expose-headers'), 'x-request-id');
 
     for (const headers of [{}, { 'x-request-id': 'x'.repeat(129) }]) {
       const response = await fetch(`${baseUrl}/api/health`, { headers });
@@ -976,7 +1047,10 @@ test('malformed JSON returns a 400 JSON error envelope', async () => {
     });
     assert.equal(response.status, 400);
     assert.deepEqual(await response.json(), {
-      error: { code: 'BAD_REQUEST', message: 'Request body must contain valid JSON' },
+      error: {
+        code: 'BAD_REQUEST',
+        message: 'Request body must contain valid JSON',
+      },
     });
   });
 });

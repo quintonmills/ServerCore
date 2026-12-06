@@ -16,12 +16,23 @@ function logConnectionEvents(connection) {
 
   const logState = (event, level = 'info') => {
     logger[level](
-      { event: `mongoose.connection.${event}`, readyState: connection.readyState },
+      {
+        event: `mongoose.connection.${event}`,
+        readyState: connection.readyState,
+      },
       `MongoDB connection ${event}`,
     );
   };
 
-  for (const event of ['connecting', 'connected', 'open', 'disconnecting', 'disconnected', 'reconnected', 'close']) {
+  for (const event of [
+    'connecting',
+    'connected',
+    'open',
+    'disconnecting',
+    'disconnected',
+    'reconnected',
+    'close',
+  ]) {
     connection.on(event, () => {
       logState(event, event === 'disconnected' || event === 'close' ? 'warn' : 'info');
     });
@@ -75,7 +86,10 @@ export async function startServer() {
   }
 
   logger.info(
-    { event: 'mongoose.connection.ready', readyState: mongoose.connection.readyState },
+    {
+      event: 'mongoose.connection.ready',
+      readyState: mongoose.connection.readyState,
+    },
     'MongoDB connection ready',
   );
 

@@ -25,17 +25,19 @@ function gamePayloadForStorage(payload) {
     playerId: payload.playerId,
     startedAt: payload.timestamps.startedAt,
     completedAt: payload.timestamps.completedAt,
-    players: [{
-      id: payload.playerId,
-      name: payload.playerName,
-      stats,
-      pts: stats.PTS,
-      reb: stats.REB,
-      ast: stats.AST,
-      stl: stats.STL,
-      blk: stats.BLK,
-      to: stats.TOV,
-    }],
+    players: [
+      {
+        id: payload.playerId,
+        name: payload.playerName,
+        stats,
+        pts: stats.PTS,
+        reb: stats.REB,
+        ast: stats.AST,
+        stl: stats.STL,
+        blk: stats.BLK,
+        to: stats.TOV,
+      },
+    ],
     events: payload.events,
   };
 }
@@ -64,21 +66,23 @@ async function generatePlayerGraphics({
   publicBaseUrl,
   requestId,
 }) {
-  return Promise.allSettled(players.map(async (player) => {
-    const input = playerInputs.get(player.id);
-    const graphic = await generateFlyer(player, finalizedGame, {
-      publicBaseUrl,
-      playerImages: getPlayerImages(input),
-      teamLogoImage: team.logo,
-      imageGeneration,
-      requestId,
-    });
-    return {
-      playerId: player.id,
-      playerName: player.name,
-      ...graphic,
-    };
-  }));
+  return Promise.allSettled(
+    players.map(async (player) => {
+      const input = playerInputs.get(player.id);
+      const graphic = await generateFlyer(player, finalizedGame, {
+        publicBaseUrl,
+        playerImages: getPlayerImages(input),
+        teamLogoImage: team.logo,
+        imageGeneration,
+        requestId,
+      });
+      return {
+        playerId: player.id,
+        playerName: player.name,
+        ...graphic,
+      };
+    }),
+  );
 }
 
 async function cleanupGeneratedGraphics(generated, requestId) {
@@ -96,7 +100,13 @@ async function cleanupGeneratedGraphics(generated, requestId) {
   });
 }
 
-async function updateSavedGameRecords({ TeamModel, PlayerModel, team, canonicalPlayers, requestId }) {
+async function updateSavedGameRecords({
+  TeamModel,
+  PlayerModel,
+  team,
+  canonicalPlayers,
+  requestId,
+}) {
   const warnings = [];
   try {
     await updateTeams(TeamModel, team);
@@ -124,11 +134,15 @@ export function createGameController({
   return async function finalizeGame(request, response, next) {
     const errors = validateGamePayload(request.body);
     if (errors.length > 0) {
-      const invalidImage = errors.some((error) => error.includes('.photo') || error.includes('.logo'));
+      const invalidImage = errors.some(
+        (error) => error.includes('.photo') || error.includes('.logo'),
+      );
       response.status(400).json({
         error: {
           code: invalidImage ? 'INVALID_IMAGE_ASSET' : 'VALIDATION_ERROR',
-          message: invalidImage ? 'One or more uploaded images are invalid' : 'Invalid game payload',
+          message: invalidImage
+            ? 'One or more uploaded images are invalid'
+            : 'Invalid game payload',
           details: errors,
         },
       });
@@ -136,66 +150,61 @@ export function createGameController({
     }
 
     const singlePlayerTakeaway = !Array.isArray(request.body.players);
-    const {
-      gamePayload,
-      canonicalPlayers,
-      imageGeneration,
-      playerInputs,
-      players,
-      team,
-    } = createGamePayload(gamePayloadForStorage(request.body));
+    const { gamePayload, canonicalPlayers, imageGeneration, playerInputs, players, team } =
+      createGamePayload(gamePayloadForStorage(request.body));
     const generated = [];
 
     if (singlePlayerTakeaway || request.body.analysisMode === 'nil_agent_outreach') {
       try {
-        const takeaways = await Promise.all(canonicalPlayers.map(async (player) => {
-          const {
-            id,
-            name,
-            jersey,
-            PTS,
-            REB,
-            AST,
-            STL,
-            BLK,
-            TOV,
-            ...playerAttributes
-          } = player;
-          const canonicalStats = Object.fromEntries(
-            Object.entries(playerAttributes).filter(([field]) =>
-              !['firstName', 'lastName', 'team', 'teamId', 'topPerformer'].includes(field)),
-          );
-          const playerStats = { PTS, REB, AST, STL, BLK, TOV, ...canonicalStats };
-          const stats = singlePlayerTakeaway ? request.body.stats : playerStats;
-          const generatedTakeaways = await generateClutchTakeaways({
-            ...buildClutchTakeawaysInput(request.body, player.id),
-            playerId: player.id,
-            playerName: player.name,
-            stats,
-            game: {
-              location: request.body.location,
-              startedAt: request.body.timestamps?.startedAt || request.body.startedAt,
-              completedAt: request.body.timestamps?.completedAt || request.body.completedAt,
-            },
-            player: {
-              id,
-              name,
-              jersey,
-              ...playerStats,
-              pts: PTS,
-              reb: REB,
-              ast: AST,
-              stl: STL,
-              blk: BLK,
-              to: TOV,
-            },
-          });
-          return {
-            playerId: player.id,
-            playerName: player.name,
-            ...generatedTakeaways,
-          };
-        }));
+        const takeaways = await Promise.all(
+          canonicalPlayers.map(async (player) => {
+            const { id, name, jersey, PTS, REB, AST, STL, BLK, TOV, ...playerAttributes } = player;
+            const canonicalStats = Object.fromEntries(
+              Object.entries(playerAttributes).filter(
+                ([field]) =>
+                  !['firstName', 'lastName', 'team', 'teamId', 'topPerformer'].includes(field),
+              ),
+            );
+            const playerStats = {
+              PTS,
+              REB,
+              AST,
+              STL,
+              BLK,
+              TOV,
+              ...canonicalStats,
+            };
+            const stats = singlePlayerTakeaway ? request.body.stats : playerStats;
+            const generatedTakeaways = await generateClutchTakeaways({
+              ...buildClutchTakeawaysInput(request.body, player.id),
+              playerId: player.id,
+              playerName: player.name,
+              stats,
+              game: {
+                location: request.body.location,
+                startedAt: request.body.timestamps?.startedAt || request.body.startedAt,
+                completedAt: request.body.timestamps?.completedAt || request.body.completedAt,
+              },
+              player: {
+                id,
+                name,
+                jersey,
+                ...playerStats,
+                pts: PTS,
+                reb: REB,
+                ast: AST,
+                stl: STL,
+                blk: BLK,
+                to: TOV,
+              },
+            });
+            return {
+              playerId: player.id,
+              playerName: player.name,
+              ...generatedTakeaways,
+            };
+          }),
+        );
         const finalizedGame = await saveFinalizedGame(GameModel, gamePayload);
         if (!finalizedGame) throw new Error('The finalized game could not be saved');
         const warnings = await updateSavedGameRecords({
@@ -244,7 +253,9 @@ export function createGameController({
           generated.push(result.value);
         } else {
           logWarning(result.reason, request.id, 'Failed to generate a game flyer');
-          warnings.push('The game was saved, but one or more flyer graphics could not be generated.');
+          warnings.push(
+            'The game was saved, but one or more flyer graphics could not be generated.',
+          );
         }
       }
 

@@ -1,9 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  parseRasterImageDataUrl,
-  validateRasterImageDataUrl,
-} from '../src/utils/rasterImage.js';
+import { parseRasterImageDataUrl, validateRasterImageDataUrl } from '../src/utils/rasterImage.js';
 import { createRasterImageDataUrl } from './rasterImageFixtures.js';
 
 test('decodes valid PNG, JPEG, and WebP data URLs as raster image bytes', async () => {

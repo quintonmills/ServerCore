@@ -52,6 +52,9 @@ Application and HTTP request logs are newline-delimited JSON. Each request recei
 - `npm start` — start the API
 - `npm run dev` — start with automatic restarts using nodemon
 - `npm test` — run validation, player-selection, and route tests (no MongoDB required)
+- `npm run lint` — check JavaScript with ESLint
+- `npm run format` — format JavaScript source, tests, and scripts with Prettier
+- `npm run format:check` — check formatting without changing files
 
 ## API
 

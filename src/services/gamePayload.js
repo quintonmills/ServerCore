@@ -2,16 +2,14 @@ import { normalizePlayerStats } from '../utils/playerStats.js';
 import { selectPlayersForCards } from './selectPlayersForCards.js';
 
 function readableGameId(location, timestamp) {
-  const locationPart = (location || 'game')
-    .trim()
-    .replace(/[^a-zA-Z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 48)
-    .toLowerCase() || 'game';
-  const timestampPart = new Date(timestamp)
-    .toISOString()
-    .replace(/[-:.]/g, '')
-    .replace('T', '-');
+  const locationPart =
+    (location || 'game')
+      .trim()
+      .replace(/[^a-zA-Z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48)
+      .toLowerCase() || 'game';
+  const timestampPart = new Date(timestamp).toISOString().replace(/[-:.]/g, '').replace('T', '-');
   return `${locationPart}-${timestampPart}`;
 }
 
@@ -60,8 +58,11 @@ export function getCanonicalPlayers(payload) {
     const playerInput = playerInputs.get(playerId) || {};
     const scoreEntry = scoreEntries.get(playerId) || {};
     const player = { ...playerInput, ...scoreEntry };
-    const [fallbackFirstName, ...fallbackLastName] =
-      (scoreEntry.name || playerInput.name || '').split(' ');
+    const [fallbackFirstName, ...fallbackLastName] = (
+      scoreEntry.name ||
+      playerInput.name ||
+      ''
+    ).split(' ');
     const firstName = player.firstName || fallbackFirstName || playerId;
     const lastName = player.lastName || fallbackLastName.join(' ');
     return {
@@ -99,7 +100,7 @@ export function createGamePayload(payload) {
   const gameTimestamp = payload.startedAt || payload.completedAt || now;
   const gameId = readableGameId(payload.location || payload.playerId || 'game', gameTimestamp);
   const playerData = playersByName(
-    canonicalPlayers.map(({ firstName, lastName, ...player }) => player),
+    canonicalPlayers.map(({ firstName: _firstName, lastName: _lastName, ...player }) => player),
   );
   const gamePayload = {
     gameId,
@@ -117,5 +118,12 @@ export function createGamePayload(payload) {
     },
   };
 
-  return { gamePayload, canonicalPlayers, imageGeneration, playerInputs, players, team };
+  return {
+    gamePayload,
+    canonicalPlayers,
+    imageGeneration,
+    playerInputs,
+    players,
+    team,
+  };
 }

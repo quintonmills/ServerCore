@@ -30,7 +30,9 @@ export async function generateFlyer(
 ) {
   const references = playerImages || (playerImage ? [playerImage] : []);
   if (references.length === 0 || !teamLogoImage) {
-    throw new Error('Player reference photos and the player team logo are required to generate a flyer');
+    throw new Error(
+      'Player reference photos and the player team logo are required to generate a flyer',
+    );
   }
 
   await mkdir(outputDirectory, { recursive: true });
