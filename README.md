@@ -31,13 +31,15 @@ Set the values in `.env`:
 | `OPENAI_IMAGE_MODEL` | OpenAI image-edit model for legacy flyer requests | `gpt-image-2.5-sunburst` |
 | `FLYER_STYLE_REFERENCE_PATH` | Optional style reference for legacy flyer requests | Bundled `assets/flyer-style-reference.png` |
 
-For a MongoDB Atlas deployment, set `MONGO_URI` to the Atlas connection string provided for your cluster. `MONGODB_URI` remains supported as a legacy alias. Keep credentials in the environment file or deployment secret store, not in source control. For a local MongoDB instance using Docker:
+For a MongoDB Atlas deployment, set `MONGO_URI` to the Atlas connection string provided for your cluster. `MONGODB_URI` remains supported as a legacy alias. Keep credentials in the environment file or deployment secret store, not in source control. To start the API and MongoDB locally using Docker Compose:
 
 ```sh
-docker run --name scorekings-mongo -p 27017:27017 -d mongo:8
+npm run docker:up
 ```
 
-For local development, the API defaults to `mongodb://127.0.0.1:27017/scorekings`. Set `MONGO_URI` to override it, then start the API after MongoDB is available:
+The API is available at `http://localhost:5000`. The MongoDB data is kept in a named Docker volume when the stack is stopped with `npm run docker:down`. To run the API directly with nodemon instead, start only MongoDB with `npm run docker:db:up`, then use `npm run dev`.
+
+For local development outside Docker Compose, the API defaults to `mongodb://127.0.0.1:27017/scorekings`. Set `MONGO_URI` to override it, then start the API after MongoDB is available:
 
 ```sh
 npm start
@@ -52,9 +54,14 @@ Application and HTTP request logs are newline-delimited JSON. Each request recei
 - `npm start` — start the API
 - `npm run dev` — start with automatic restarts using nodemon
 - `npm test` — run validation, player-selection, and route tests (no MongoDB required)
+- `npm run test:watch` — rerun tests as files change
+- `npm run test:coverage` — run tests with Node.js coverage reporting
 - `npm run lint` — check JavaScript with ESLint
 - `npm run format` — format JavaScript source, tests, and scripts with Prettier
 - `npm run format:check` — check formatting without changing files
+- `npm run docker:up` / `npm run docker:down` — start or stop the local API and MongoDB stack
+- `npm run docker:logs` — follow local container logs
+- `npm run docker:db:up` / `npm run docker:db:down` — start or stop only local MongoDB
 
 ## API
 
