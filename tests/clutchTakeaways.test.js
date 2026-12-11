@@ -397,6 +397,11 @@ test('generates three named takeaways with a concise tracked-play prompt', async
     clutchSlice: { eventCount: 2, points: 3, assists: 1 },
     nonClutchSlice: { eventCount: 1 },
     orderedClutchEvents: [{ action: '3PT_MADE', points: 3 }],
+    processedEvents: [{ action: '3PT_MADE', points: 3, playerId: 'p1', resultingScore: 10 }],
+    playerId: 'p1',
+    playerName: 'Test Player',
+    stats: { PTS: 8, REB: 4, AST: 2 },
+    game: { location: 'Test Arena' },
   };
   let requestBody;
   const fetchImplementation = async (_url, request) => {
@@ -431,6 +436,15 @@ test('generates three named takeaways with a concise tracked-play prompt', async
   assert.equal(requestBody.temperature, 0);
   assert.equal(requestBody.response_format.json_schema.strict, true);
   assert.equal(takeaways.leverageAngle, null);
+  const promptInput = JSON.parse(requestBody.messages[1].content);
+  assert.deepEqual(Object.keys(promptInput), [
+    'clutchSlice',
+    'nonClutchSlice',
+    'orderedClutchEvents',
+  ]);
+  assert.equal(Object.hasOwn(promptInput, 'processedEvents'), false);
+  assert.equal(Object.hasOwn(promptInput, 'stats'), false);
+  assert.equal(Object.hasOwn(promptInput, 'playerId'), false);
   assert.match(requestBody.messages[0].content, /Use trackedPlayContext for logged action counts/);
   assert.match(requestBody.messages[0].content, /Do not discuss untracked shooting statistics/);
 });

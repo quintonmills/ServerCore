@@ -494,6 +494,41 @@ function responseSchema() {
   };
 }
 
+function compactTakeawayPromptInput(input) {
+  const compactSlice = (slice) => {
+    if (!slice || typeof slice !== 'object' || Array.isArray(slice)) return {};
+    return Object.fromEntries(
+      ['eventCount', 'points', 'turnovers', 'assists', 'steals']
+        .filter((field) => Number.isFinite(slice[field]))
+        .map((field) => [field, slice[field]]),
+    );
+  };
+
+  return {
+    clutchSlice: compactSlice(input.clutchSlice),
+    nonClutchSlice: compactSlice(input.nonClutchSlice),
+    orderedClutchEvents: Array.isArray(input.orderedClutchEvents)
+      ? input.orderedClutchEvents.map((event) => {
+          const compactEvent = {};
+          for (const field of [
+            'timestamp',
+            'period',
+            'secondsRemainingInPeriod',
+            'inferredSecondsRemainingInPeriod',
+            'action',
+            'points',
+            'clutchReasons',
+          ]) {
+            if (event?.[field] !== undefined && event[field] !== null) {
+              compactEvent[field] = event[field];
+            }
+          }
+          return compactEvent;
+        })
+      : [],
+  };
+}
+
 export async function generateClutchTakeaways(
   input,
   { apiKey = process.env.OPENAI_API_KEY, fetchImplementation = fetch, model = takeawayModel } = {},
@@ -556,7 +591,7 @@ export async function generateClutchTakeaways(
             'Keep the language direct and avoid unnecessary qualifications. Do not add a heading, introduction, or fields beyond the required JSON schema.',
           ].join(' '),
         },
-        { role: 'user', content: JSON.stringify(input) },
+        { role: 'user', content: JSON.stringify(compactTakeawayPromptInput(input)) },
       ],
     }),
   });
